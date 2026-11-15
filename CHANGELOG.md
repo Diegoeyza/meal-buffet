@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — 2026-11-15
+- **Custom Meal tab**: the game's grill meal — ration (Meat/Fish/Veggies) +
+  Additional Ingredient (+20 min) + Finishing Touch (+5 resist), each with its
+  real name and food skill.
+- Two random-buff slots, one per ingredient: game roll, none, or a specific
+  food skill from that ingredient's pool.
+- Nothing is consumed, so every ingredient is available; duration is 50 min,
+  or 70 with an additional ingredient.
+- Renamed the **Meals** tab to **Canteen Meals**.
+- Auto refresh split into **canteen** and **custom** checkboxes. They are
+  exclusive, remember the last applied meal of their kind (including random
+  picks), and re-apply at 20 minutes left outside a quest.
+- Selections for both meal kinds persist in `reframework/data/meal_buffet.json`.
+
 ## 0.3.0 — 2026-11-13
 - **Auto refresh outside quest** (Meals panel): while in the hub or at a camp,
   re-applies the meal you last applied when it expires or has 20 minutes

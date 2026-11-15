@@ -1,6 +1,6 @@
 --
--- meal_buffet.lua v0.3.0 — apply any canteen meal or consumable buff to your
--- hunter on demand
+-- meal_buffet.lua v0.4.0 — apply any canteen meal, custom grill meal, or
+-- consumable buff to your hunter on demand
 --
 -- What it does:
 --   * lists the canteen's meal sets (read from the game's own master data:
@@ -15,9 +15,12 @@
 --       hunterMeal:setMealEffect(effect, false)
 --       then the timer/flags a real eat leaves behind
 --         _DurationTimer = _TimerMax = minutes * 60, both active flags true
+--   * custom grill meal: a ration (MealData) plus an additional ingredient and a
+--     finishing touch (FoodData), with the two random buffs under your control.
 --   * shows the meal that is currently on the hunter, with its skill names.
---   * can refresh the last applied meal while outside a quest (hub/camp), after
---     it expires or has 20 minutes left.
+--   * can refresh the last applied canteen or custom meal while outside a
+--     quest (hub/camp), after it expires or has 20 minutes left. The two
+--     refresh checkboxes are exclusive.
 --   * consumables: activates the game's own item buffs (drugs, seeds, pills,
 --     powders, drinks) with
 --       app.cHunterItemBuff:activateItemBuff(type, 1.0, timeScale)
@@ -32,8 +35,8 @@
 -- Load: <game>\reframework\autorun\meal_buffet.lua, then REFramework menu
 --   (Insert) -> Script Generated UI -> "Meal Buffet".
 -- Footprint: no hooks, no per-frame work. Every SDK call is pcall-guarded.
--- Writes happen only on "Apply meal" / "Clear meal", and only on the
--- user-controlled hunter.
+-- Writes happen only on "Apply meal" / "Apply custom meal" / "Clear meal",
+-- and only on the user-controlled hunter.
 --
 
 local re = re
@@ -43,7 +46,7 @@ local log = log
 local imgui = imgui
 local unpack = unpack or table.unpack
 
-local VERSION = "0.3.0"
+local VERSION = "0.4.0"
 local CONFIG_FILE = "meal_buffet.json"
 
 local ALREADY_LOADED = _G.MEAL_BUFFET_LOADED == true
@@ -58,6 +61,9 @@ local MENU_LABELS = {
     MENU_02 = "Slid",
     MENU_03 = "Suja",
 }
+
+-- Portable-food (ration) labels: the three custom-meal bases.
+local RATION_LABELS = { "Meat", "Fish", "Veggies" }
 
 local MEAL_TYPE = "app.cHunterMealEffect"
 
@@ -158,10 +164,21 @@ local auto_tick = 0
 local auto_in_quest = false
 local auto_drink_done = false   -- one drink per quest
 local auto_start_frames = 0     -- frames since the quest started
-local auto_meal_refresh = false -- re-apply the meal while outside a quest
-local auto_meal_cooldown = 0    -- frames; avoids retry storms if apply fails
+local auto_meal_refresh = false   -- re-apply the canteen selection outside a quest
+local auto_custom_refresh = false -- re-apply the custom selection outside a quest
+local auto_meal_cooldown = 0      -- frames; avoids retry storms if apply fails
 local meal_cleared = false      -- user pressed Clear meal: do not fight it
-local last_meal_menu = nil      -- menu enum of the last applied meal
+local last_meal_menu = nil      -- menu enum of the last applied canteen meal
+local last_meal = nil           -- last applied meal, canteen or custom
+
+-- Custom meal selection. add/finish are ItemDef.ID values, or -1 for none.
+-- picks: -1 = game roll, 0 = none, >0 = data.random_pool[pick] (index + 1).
+local custom_sel = {
+    ration = 0,
+    add = nil,
+    finish = nil,
+    picks = { -1, -1 },
+}
 
 -- Refresh the meal when this many seconds (or less) are left on its timer.
 local MEAL_REFRESH_BELOW = 1200
@@ -237,6 +254,14 @@ local function call_method(obj, name)
     local m = td and safe(function() return td:get_method(name) end)
     if not m then return nil end
     return safe(function() return m:call(obj) end)
+end
+
+local function call1(obj, signature, arg)
+    if obj == nil then return nil end
+    local td = safe(function() return obj:get_type_definition() end)
+    local m = td and safe(function() return td:get_method(signature) end)
+    if not m then return nil end
+    return safe(function() return m:call(obj, arg) end)
 end
 
 local function call_void(obj, signature, ...)
@@ -437,11 +462,18 @@ end
 -- ---------------------------------------------------------------------------
 
 local data = {
-    ready = false,
+    ready = false,       -- canteen meal data loaded
+    custom_ready = false,-- custom-meal data loaded
     meals = {},          -- ordered by canteen menu: label, fixed skills, tables
     random_pool = {},    -- all random buffs: table, skill, name, weight
     pool_by_table = {},  -- table id -> { pool entries }
     by_menu = {},        -- menu enum name -> meal
+    rations = {},        -- portable foods: label, stats, time, cdata
+    foods = {},          -- add ingredients / finishing touches
+    food_by_item = {},   -- ItemDef.ID -> food
+    add_foods = {},      -- additional ingredients (all)
+    sub_foods = {},      -- finishing touches (all)
+    item_name_cache = {},
 }
 
 local function read_table(ud, max)
@@ -459,6 +491,95 @@ local function read_table(ud, max)
         out.entries[#out.entries + 1] = v
     end
     return out
+end
+
+local function num(v)
+    return tonumber(safe_str(v))
+end
+
+local function item_data_table()
+    local vm = safe(function() return sdk.get_managed_singleton("app.VariousDataManager") end)
+    local setting = vm and field_value(vm, "_Setting")
+    local item_setting = setting and field_value(setting, "_ItemSetting")
+    return item_setting and field_value(item_setting, "_ItemData")
+end
+
+local function item_name_by_fixed(fixed_id)
+    if fixed_id == nil then return nil end
+    local key = tostring(fixed_id)
+    if data.item_name_cache[key] ~= nil then return data.item_name_cache[key] end
+    local out = nil
+    local tbl = item_data_table()
+    if tbl then
+        local entry = call1(tbl, "getDataByFixedId(System.Int32)", fixed_id)
+        if entry ~= nil then
+            local guid = call_method(entry, "get_RawName")
+                or field_value(entry, "_RawName")
+            if guid ~= nil then out = localized(guid) end
+        end
+    end
+    data.item_name_cache[key] = out
+    return out
+end
+
+local function load_custom_data(dining)
+    data.rations, data.foods, data.food_by_item = {}, {}, {}
+    data.add_foods, data.sub_foods = {}, {}
+    data.item_name_cache = data.item_name_cache or {}
+
+    local rations = read_table(field_value(dining, "_MealData"), 10)
+    for i, cd in ipairs(rations.entries) do
+        local kind = num(call_method(cd, "get_PortableFoodType")) or (i - 1)
+        data.rations[kind + 1] = {
+            type = kind,
+            label = RATION_LABELS[kind + 1] or ("Ration " .. tostring(kind)),
+            time = num(call_method(cd, "get_Time")) or 50,
+            health = num(call_method(cd, "get_Health")) or 0,
+            stamina = num(call_method(cd, "get_Stamina")) or 0,
+            attack = num(call_method(cd, "get_Attack")) or 0,
+            defence = num(call_method(cd, "get_Defence")) or 0,
+            attr_resist = num(call_method(cd, "get_AttrResist")) or 0,
+            cdata = cd,
+        }
+    end
+
+    local foods = read_table(field_value(dining, "_FoodData"), 400)
+    for _, cd in ipairs(foods.entries) do
+        local item_id = num(call_method(cd, "get_ItemId"))
+        local fixed_id = num(field_value(cd, "_ItemId"))
+        local skill = num(call_method(cd, "get_MealSkill"))
+        local food = {
+            item_id = item_id,
+            fixed_id = fixed_id,
+            name = item_name_by_fixed(fixed_id) or ("Ingredient " .. tostring(item_id)),
+            skill = skill,
+            skill_name = meal_skill_name(skill) or "-",
+            time = num(call_method(cd, "get_Time")) or 0,
+            health = num(call_method(cd, "get_Health")) or 0,
+            stamina = num(call_method(cd, "get_Stamina")) or 0,
+            attack = num(call_method(cd, "get_Attack")) or 0,
+            defence = num(call_method(cd, "get_Defence")) or 0,
+            attr_resist = num(call_method(cd, "get_AttrResist")) or 0,
+            is_main = call_method(cd, "get_IsMain") == true,
+            random_tables = array_values(call_method(cd, "get_RandomTable"), 8),
+            cdata = cd,
+        }
+        data.foods[#data.foods + 1] = food
+        if item_id ~= nil then data.food_by_item[tostring(item_id)] = food end
+    end
+
+    -- The game's own per-ration item lists are filtered by what the player
+    -- owns. The mod consumes nothing, so expose every ingredient: rations
+    -- keep their own base stats, ingredients are shared.
+    local all_main, all_sub = {}, {}
+    for _, food in ipairs(data.foods) do
+        if food.is_main then all_main[#all_main + 1] = food
+        else all_sub[#all_sub + 1] = food end
+    end
+    data.add_foods = all_main
+    data.sub_foods = all_sub
+
+    data.custom_ready = #data.rations > 0 and #data.foods > 0
 end
 
 local function load_data()
@@ -538,8 +659,12 @@ local function load_data()
         end
     end
 
-    if #data.meals == 0 then return false, "no_meal_records" end
-    data.ready = true
+    load_custom_data(dining)
+
+    data.ready = #data.meals > 0
+    if not data.ready and not data.custom_ready then
+        return false, "no_meal_records"
+    end
     return true, "ok"
 end
 
@@ -582,6 +707,79 @@ local function meal_pool(meal)
     return out
 end
 
+-- ---------------------------------------------------------------------------
+-- custom meal selection helpers
+-- ---------------------------------------------------------------------------
+
+local function custom_ration()
+    return data.rations[(custom_sel.ration or 0) + 1]
+end
+
+local function custom_adds()
+    return data.add_foods
+end
+
+local function custom_subs()
+    return data.sub_foods
+end
+
+local function food_in_list(list, item_id)
+    if item_id == nil or item_id == -1 then return nil end
+    for _, food in ipairs(list) do
+        if food.item_id == item_id then return food end
+    end
+    return nil
+end
+
+local function ensure_custom_selection()
+    local adds, subs = custom_adds(), custom_subs()
+    if custom_sel.add == nil then
+        custom_sel.add = #adds > 0 and adds[1].item_id or -1
+    elseif custom_sel.add ~= -1 and food_in_list(adds, custom_sel.add) == nil then
+        custom_sel.add = #adds > 0 and adds[1].item_id or -1
+    end
+    if custom_sel.finish == nil then
+        custom_sel.finish = #subs > 0 and subs[1].item_id or -1
+    elseif custom_sel.finish ~= -1 and food_in_list(subs, custom_sel.finish) == nil then
+        custom_sel.finish = #subs > 0 and subs[1].item_id or -1
+    end
+end
+
+local function food_pool(food)
+    local out, seen = {}, {}
+    for _, tbl in ipairs(food and food.random_tables or {}) do
+        for _, rec in ipairs(data.pool_by_table[tostring(tbl)] or {}) do
+            if not seen[rec.index] then
+                seen[rec.index] = true
+                out[#out + 1] = rec
+            end
+        end
+    end
+    return out
+end
+
+local function pool_has(pool, rec)
+    for _, r in ipairs(pool) do
+        if r.index == rec.index then return true end
+    end
+    return false
+end
+
+-- pick: -1 = game roll, 0 = none, > 0 = data.random_pool[pick]
+local function pick_record(pick, pool)
+    if pick == nil or pick <= 0 then return nil end
+    local rec = data.random_pool[pick]
+    if rec and pool_has(pool, rec) then return rec end
+    return nil
+end
+
+local function pick_label(pick, pool)
+    if pick == 0 then return "none" end
+    local rec = pick_record(pick, pool)
+    if rec then return rec.name end
+    return "game roll"
+end
+
 local function floored_slots()
     while #slots < 4 do slots[#slots + 1] = -1 end
     return slots
@@ -605,11 +803,34 @@ local function load_config()
         local lv = math.floor(cfg.prolonger_level)
         if lv >= 0 and lv <= 3 then prolonger_level = lv end
     end
-    if cfg.panel == "consumables" or cfg.panel == "meals" then panel = cfg.panel end
+    if cfg.panel == "consumables" or cfg.panel == "meals" or cfg.panel == "custom" then
+        panel = cfg.panel
+    end
     if type(cfg.auto_on) == "boolean" then auto_on = cfg.auto_on end
     if type(cfg.auto_drinks) == "boolean" then auto_drinks = cfg.auto_drinks end
     if type(cfg.auto_meal_refresh) == "boolean" then auto_meal_refresh = cfg.auto_meal_refresh end
+    if type(cfg.auto_custom_refresh) == "boolean" then auto_custom_refresh = cfg.auto_custom_refresh end
+    if auto_custom_refresh then auto_meal_refresh = false end
     if type(cfg.last_meal_menu) == "string" then last_meal_menu = cfg.last_meal_menu end
+    if type(cfg.last_meal) == "table" and type(cfg.last_meal.kind) == "string" then
+        last_meal = cfg.last_meal
+    elseif last_meal_menu ~= nil then
+        last_meal = { kind = "lobby", menu = last_meal_menu }
+    end
+    if type(cfg.custom) == "table" then
+        local c = cfg.custom
+        if type(c.ration) == "number" then
+            custom_sel.ration = math.max(0, math.min(2, math.floor(c.ration)))
+        end
+        if type(c.add) == "number" then custom_sel.add = math.floor(c.add) end
+        if type(c.finish) == "number" then custom_sel.finish = math.floor(c.finish) end
+        if type(c.picks) == "table" then
+            for i = 1, 2 do
+                local v = c.picks[i]
+                custom_sel.picks[i] = type(v) == "number" and math.floor(v) or -1
+            end
+        end
+    end
     if type(cfg.auto_preset) == "number" then
         local idx = math.floor(cfg.auto_preset)
         if idx >= 1 and idx <= preset_count() then auto_preset = idx end
@@ -655,7 +876,10 @@ local function save_config()
             auto_on = auto_on,
             auto_drinks = auto_drinks,
             auto_meal_refresh = auto_meal_refresh,
-            last_meal_menu = last_meal_menu,
+            auto_custom_refresh = auto_custom_refresh,
+            last_meal_menu = last_meal and last_meal.menu or last_meal_menu,
+            last_meal = last_meal,
+            custom = custom_sel,
             auto_preset = auto_preset,
             custom_presets = custom_presets,
         })
@@ -705,7 +929,7 @@ end
 -- apply / clear
 -- ---------------------------------------------------------------------------
 
-local function apply_meal(menu)
+local function apply_meal(menu, slot_override)
     if not data.ready then
         local ok, err = load_data()
         if not ok then lastStatus = "apply: " .. tostring(err) return end
@@ -728,10 +952,11 @@ local function apply_meal(menu)
     end
 
     -- random buffs, one per table slot
+    local use_slots = slot_override or slots
     local applied_random, roll_errors = {}, {}
     if randoms_enabled then
         for i, tbl in ipairs(meal.random_tables or {}) do
-            local pick = slots[i] or -1
+            local pick = use_slots[i] or -1
             if pick == 0 then
                 -- explicitly no buff in this slot
             elseif pick > 0 then
@@ -783,6 +1008,14 @@ local function apply_meal(menu)
 
     verify_pending = { frames = 15, count = 0 }
     last_meal_menu = meal.menu_enum
+    last_meal = {
+        kind = "lobby",
+        menu = meal.menu_enum,
+        slots = {
+            use_slots[1] or -1, use_slots[2] or -1,
+            use_slots[3] or -1, use_slots[4] or -1,
+        },
+    }
     meal_cleared = false
     save_config()
 
@@ -793,6 +1026,114 @@ local function apply_meal(menu)
         meal.label,
         table.concat(names, ", "),
         #roll_errors > 0 and ("  (" .. #roll_errors .. " random slot error)") or "")
+    log.info("[MealBuffet] " .. lastStatus)
+end
+
+local function apply_custom_meal(sel)
+    if not data.custom_ready then
+        local ok, err = load_data()
+        if not ok then lastStatus = "custom apply: " .. tostring(err) return end
+    end
+    sel = sel or custom_sel
+    local ration = data.rations[(sel.ration or 0) + 1]
+    if ration == nil then lastStatus = "custom apply: no ration" return end
+
+    local adds = data.add_foods
+    local subs = data.sub_foods
+    local main = food_in_list(adds, sel.add)
+    local sub = food_in_list(subs, sel.finish)
+    local main_pick = sel.picks and sel.picks[1] or -1
+    local sub_pick = sel.picks and sel.picks[2] or -1
+    local main_pool, sub_pool = food_pool(main), food_pool(sub)
+    -- A saved pick can become stale after changing the ingredient; fall back to
+    -- the game roll so the UI label and the apply behaviour agree.
+    if main_pick ~= -1 and main_pick ~= 0 and pick_record(main_pick, main_pool) == nil then
+        main_pick = -1
+    end
+    if sub_pick ~= -1 and sub_pick ~= 0 and pick_record(sub_pick, sub_pool) == nil then
+        sub_pick = -1
+    end
+    local main_rec = pick_record(main_pick, main_pool)
+    local sub_rec = pick_record(sub_pick, sub_pool)
+
+    local hunter, src = meal_object()
+    if not hunter then
+        lastStatus = "custom apply refused: " .. tostring(src)
+        return
+    end
+
+    local effect = safe(function() return sdk.create_instance("app.cMealEffect") end)
+    if effect == nil then lastStatus = "custom apply: cMealEffect instance failed" return end
+    safe(function() effect:add_ref() end)
+
+    local okCopy, copyErr = call_void(effect,
+        "copyFrom(app.user_data.MealData.cData, System.Boolean)", ration.cdata, false)
+    if not okCopy then
+        lastStatus = "custom apply: copyFrom failed (" .. tostring(copyErr) .. ")"
+        return
+    end
+
+    local errors = {}
+    local function add_food(food, rec, pick, label)
+        if food == nil then return end
+        -- true = game roll (fixed skill + one random), false = fixed only.
+        -- A specific random pick is added afterwards with addRandomData.
+        local game_roll = (rec == nil and pick == -1)
+        local ok, err = call_void(effect,
+            "addParam(app.user_data.FoodData.cData, System.Boolean)", food.cdata, game_roll)
+        if not ok then
+            errors[#errors + 1] = label .. " addParam: " .. tostring(err)
+            return
+        end
+        if rec ~= nil then
+            local ok2, err2 = call_void(effect,
+                "addRandomData(app.user_data.MealSkillRandomTable.cData)", rec.cdata)
+            if not ok2 then
+                errors[#errors + 1] = label .. " random: " .. tostring(err2)
+            end
+        end
+    end
+
+    add_food(main, main_rec, main_pick, "main")
+    add_food(sub, sub_rec, sub_pick, "finish")
+
+    local attached, attachErr = call_void(hunter,
+        "setMealEffect(app.cMealEffect, System.Boolean)", effect, false)
+    if not attached then
+        lastStatus = "custom apply: setMealEffect failed (" .. tostring(attachErr) .. ")"
+        return
+    end
+
+    local seconds = ((ration.time or 50) + (main and main.time or 0)
+        + (sub and sub.time or 0)) * 60
+    call_void(hunter, "setDurationTimer(System.Single)", seconds)
+    call_void(hunter, "setTimerActive(System.Boolean)", true)
+    call_void(hunter, "setEffectActive(System.Boolean)", true)
+    write_field(hunter, MEAL_TYPE, "_DurationTimer", seconds)
+    write_field(hunter, MEAL_TYPE, "_TimerMax", seconds)
+    write_field(hunter, MEAL_TYPE, "_IsTimerActive", true)
+    write_field(hunter, MEAL_TYPE, "_IsEffectActive", true)
+
+    verify_pending = { frames = 15, count = 0 }
+    last_meal = {
+        kind = "custom",
+        ration = sel.ration or 0,
+        add = sel.add,
+        finish = sel.finish,
+        picks = { main_pick, sub_pick },
+    }
+    meal_cleared = false
+    save_config()
+
+    local names = {}
+    if main then names[#names + 1] = main.skill_name end
+    if sub then names[#names + 1] = sub.skill_name end
+    if main_rec then names[#names + 1] = main_rec.name end
+    if sub_rec then names[#names + 1] = sub_rec.name end
+    lastStatus = string.format("applied custom meal (%s): %s%s",
+        ration.label,
+        #names > 0 and table.concat(names, ", ") or "(no skills)",
+        #errors > 0 and ("  (" .. table.concat(errors, "; ") .. ")") or "")
     log.info("[MealBuffet] " .. lastStatus)
 end
 
@@ -811,11 +1152,26 @@ local function clear_meal()
     log.info("[MealBuffet] " .. lastStatus)
 end
 
-local function apply_last_meal()
-    apply_meal(last_meal_menu)
+local function apply_canteen_last()
+    if last_meal and last_meal.kind == "lobby" then
+        apply_meal(last_meal.menu, last_meal.slots)
+    else
+        apply_meal()
+    end
 end
 
-local ACTIONS = { apply = apply_meal, apply_last = apply_last_meal, clear = clear_meal }
+local function apply_custom_last()
+    local sel = last_meal and last_meal.kind == "custom" and last_meal or nil
+    apply_custom_meal(sel)
+end
+
+local ACTIONS = {
+    apply = apply_meal,
+    apply_custom = apply_custom_meal,
+    apply_canteen_last = apply_canteen_last,
+    apply_custom_last = apply_custom_last,
+    clear = clear_meal,
+}
 
 -- ---------------------------------------------------------------------------
 -- consumable buffs: apply / clear
@@ -1136,7 +1492,8 @@ end
 
 -- Outside a quest only: re-apply the last meal when it expired or is about to.
 local function try_auto_meal(in_quest)
-    if not auto_meal_refresh or meal_cleared then return end
+    if not auto_meal_refresh and not auto_custom_refresh then return end
+    if meal_cleared then return end
     if in_quest ~= false then return end -- nil = unknown (loading), skip too
     if auto_meal_cooldown > 0 then return end
     if pending_action ~= nil or pending_con ~= nil then return end
@@ -1146,7 +1503,7 @@ local function try_auto_meal(in_quest)
     local timer = tonumber(field_value(meal, "_DurationTimer")) or 0
     if active and timer > MEAL_REFRESH_BELOW then return end
     auto_meal_cooldown = 120 -- 2 s at 60 fps; enough to survive a failed apply
-    pending_action = "apply_last"
+    pending_action = auto_custom_refresh and "apply_custom_last" or "apply_canteen_last"
 end
 
 local function poll_auto_quest()
@@ -1185,7 +1542,8 @@ end
 local function on_frame()
     auto_tick = auto_tick + 1
     if auto_meal_cooldown > 0 then auto_meal_cooldown = auto_meal_cooldown - 1 end
-    if (auto_on or auto_drinks or auto_meal_refresh) and (auto_tick % 30) == 0 then
+    if (auto_on or auto_drinks or auto_meal_refresh or auto_custom_refresh)
+        and (auto_tick % 30) == 0 then
         if (auto_on or auto_drinks) and not con.ready then load_consumable_data() end
         local ok, err = pcall(poll_auto_quest)
         if not ok then log.warn("[MealBuffet] auto: " .. tostring(err)) end
@@ -1244,16 +1602,7 @@ local function fmt_duration(sec)
     return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
 end
 
-local function draw_meal_section()
-    if not data.ready then
-        local ok, err = load_data()
-        if not ok then
-            imgui.text("meal data not available: " .. tostring(err))
-            imgui.text("enter a save (hub or camp), then reopen this panel")
-            return
-        end
-    end
-
+local function draw_active_meal_header()
     imgui.text(current_line())
     local active = current_skills()
     if #active > 0 then
@@ -1267,6 +1616,19 @@ local function draw_meal_section()
         imgui.text("active skills: (none)")
     end
     imgui.separator()
+end
+
+local function draw_meal_section()
+    if not data.ready then
+        local ok, err = load_data()
+        if not ok then
+            imgui.text("meal data not available: " .. tostring(err))
+            imgui.text("enter a save (hub or camp), then reopen this panel")
+            return
+        end
+    end
+
+    draw_active_meal_header()
 
     local meal = selected_meal()
     if meal == nil then
@@ -1335,10 +1697,13 @@ local function draw_meal_section()
 
     imgui.separator()
     local refresh_changed, refresh_value = imgui.checkbox(
-        "Auto refresh outside quest", auto_meal_refresh)
+        "Auto refresh canteen meal outside quest", auto_meal_refresh)
     if refresh_changed then
         auto_meal_refresh = refresh_value
-        if refresh_value then meal_cleared = false end
+        if refresh_value then
+            auto_custom_refresh = false -- exclusive with the custom meal
+            meal_cleared = false
+        end
         save_config()
     end
     imgui.same_line()
@@ -1353,6 +1718,7 @@ local function draw_meal_section()
     imgui.same_line()
     if imgui.button("Refresh data") then
         data.ready = false
+        data.custom_ready = false
         local ok, err = load_data()
         lastStatus = ok and "data refreshed" or ("refresh failed: " .. tostring(err))
     end
@@ -1360,6 +1726,208 @@ local function draw_meal_section()
     imgui.separator()
     imgui.text("no voucher, no ingredients: the meal state is applied directly.")
     imgui.text("works in the hub, at camp, and during a quest.")
+end
+
+local function cycle_custom_ingredient(kind, dir)
+    local list = kind == "add" and custom_adds() or custom_subs()
+    if #list == 0 then return end
+    local cur = kind == "add" and custom_sel.add or custom_sel.finish
+    local idx = 0
+    for i, food in ipairs(list) do
+        if food.item_id == cur then idx = i end
+    end
+    idx = idx + dir
+    if idx < 0 then idx = #list elseif idx > #list then idx = 0 end
+    local value = (idx == 0) and -1 or list[idx].item_id
+    if kind == "add" then
+        custom_sel.add = value
+        custom_sel.picks[1] = -1
+    else
+        custom_sel.finish = value
+        custom_sel.picks[2] = -1
+    end
+    save_config()
+end
+
+local function cycle_custom_pick(slot, dir, pool)
+    if #pool == 0 then return end
+    local order = { -1, 0 }
+    for _, rec in ipairs(pool) do order[#order + 1] = rec.index + 1 end
+    local cur = custom_sel.picks[slot] or -1
+    local pos = 1
+    for i, v in ipairs(order) do
+        if v == cur then pos = i end
+    end
+    pos = pos + dir
+    if pos < 1 then pos = #order elseif pos > #order then pos = 1 end
+    custom_sel.picks[slot] = order[pos]
+    save_config()
+end
+
+local function draw_custom_meal_section()
+    if not data.custom_ready then
+        local ok, err = load_data()
+        if not ok then
+            imgui.text("custom meal data not available: " .. tostring(err))
+            imgui.text("enter a save (hub or camp), then reopen this panel")
+            return
+        end
+    end
+    if not data.custom_ready then
+        imgui.text("custom meal data not available")
+        return
+    end
+    ensure_custom_selection()
+
+    draw_active_meal_header()
+
+    local ration = custom_ration()
+    if ration == nil then
+        imgui.text("no ration data")
+        return
+    end
+
+    if imgui.button("<##cration") then
+        custom_sel.ration = ((custom_sel.ration or 0) + #data.rations - 1) % #data.rations
+        custom_sel.picks = { -1, -1 }
+        ensure_custom_selection()
+        save_config()
+    end
+    imgui.same_line()
+    imgui.text(string.format("Ration %d/%d: %s", (custom_sel.ration or 0) + 1,
+        #data.rations, ration.label))
+    imgui.same_line()
+    if imgui.button(">##cration") then
+        custom_sel.ration = ((custom_sel.ration or 0) + 1) % #data.rations
+        custom_sel.picks = { -1, -1 }
+        ensure_custom_selection()
+        save_config()
+    end
+    imgui.text(string.format("base: hp +%s  stam +%s  atk +%s  def +%s  resist +%s  %s min",
+        tostring(ration.health), tostring(ration.stamina), tostring(ration.attack),
+        tostring(ration.defence), tostring(ration.attr_resist), tostring(ration.time)))
+
+    imgui.separator()
+
+    local adds = custom_adds()
+    local main = food_in_list(adds, custom_sel.add)
+    if imgui.button("<##cadd") then cycle_custom_ingredient("add", -1) end
+    imgui.same_line()
+    imgui.text("Additional Ingredient: " .. (main and main.name or "none"))
+    imgui.same_line()
+    if imgui.button(">##cadd") then cycle_custom_ingredient("add", 1) end
+    if main then
+        imgui.text(string.format("   %s  (+%d min)", main.skill_name, main.time))
+        if descriptions_on then
+            local d = skill_description(main.skill)
+            if d then imgui.text("      " .. short(d, 130)) end
+        end
+    end
+
+    local subs = custom_subs()
+    local sub = food_in_list(subs, custom_sel.finish)
+    if imgui.button("<##csub") then cycle_custom_ingredient("finish", -1) end
+    imgui.same_line()
+    imgui.text("Finishing Touch: " .. (sub and sub.name or "none"))
+    imgui.same_line()
+    if imgui.button(">##csub") then cycle_custom_ingredient("finish", 1) end
+    if sub then
+        imgui.text(string.format("   %s  (+%d resist)", sub.skill_name, sub.attr_resist))
+        if descriptions_on then
+            local d = skill_description(sub.skill)
+            if d then imgui.text("      " .. short(d, 130)) end
+        end
+    end
+
+    imgui.separator()
+
+    local main_pool, sub_pool = food_pool(main), food_pool(sub)
+    for slot, pool in ipairs({ main_pool, sub_pool }) do
+        local pick = custom_sel.picks[slot]
+        if pick ~= nil and pick ~= -1 and pick ~= 0 and pick_record(pick, pool) == nil then
+            custom_sel.picks[slot] = -1
+        end
+    end
+    local function draw_slot(slot, food, pool)
+        if food == nil then
+            imgui.text(string.format("random slot %d: (no ingredient)", slot))
+            return
+        end
+        if #pool == 0 then
+            imgui.text(string.format("random slot %d: (no random buffs)", slot))
+            return
+        end
+        local pick = custom_sel.picks[slot] or -1
+        if imgui.button("<##cslot" .. slot) then cycle_custom_pick(slot, -1, pool) end
+        imgui.same_line()
+        imgui.text(string.format("random slot %d: %s", slot, pick_label(pick, pool)))
+        imgui.same_line()
+        if imgui.button(">##cslot" .. slot) then cycle_custom_pick(slot, 1, pool) end
+        local rec = pick_record(pick, pool)
+        if descriptions_on and rec then
+            local d = skill_description(rec.skill)
+            if d then imgui.text("      " .. short(d, 130)) end
+        end
+    end
+    imgui.text("extra buffs (one per ingredient):")
+    draw_slot(1, main, main_pool)
+    draw_slot(2, sub, sub_pool)
+
+    imgui.separator()
+
+    local total_min = (ration.time or 50) + (main and main.time or 0)
+        + (sub and sub.time or 0)
+    local hp = (ration.health or 0) + (main and main.health or 0) + (sub and sub.health or 0)
+    local stam = (ration.stamina or 0) + (main and main.stamina or 0)
+        + (sub and sub.stamina or 0)
+    local atk = (ration.attack or 0) + (main and main.attack or 0) + (sub and sub.attack or 0)
+    local def = (ration.defence or 0) + (main and main.defence or 0)
+        + (sub and sub.defence or 0)
+    local resist = (ration.attr_resist or 0) + (main and main.attr_resist or 0)
+        + (sub and sub.attr_resist or 0)
+    imgui.text(string.format(
+        "total: hp +%s  stam +%s  atk +%s  def +%s  resist +%s  %d min",
+        tostring(hp), tostring(stam), tostring(atk), tostring(def),
+        tostring(resist), total_min))
+
+    local skill_names = {}
+    if main then skill_names[#skill_names + 1] = main.skill_name end
+    if sub then skill_names[#skill_names + 1] = sub.skill_name end
+    local main_rec = pick_record(custom_sel.picks[1], main_pool)
+    local sub_rec = pick_record(custom_sel.picks[2], sub_pool)
+    if main_rec then skill_names[#skill_names + 1] = main_rec.name end
+    if sub_rec then skill_names[#skill_names + 1] = sub_rec.name end
+    imgui.text("skills: " .. (#skill_names > 0 and table.concat(skill_names, ", ") or "(none)"))
+
+    local custom_refresh_changed, custom_refresh_value = imgui.checkbox(
+        "Auto refresh custom meal outside quest", auto_custom_refresh)
+    if custom_refresh_changed then
+        auto_custom_refresh = custom_refresh_value
+        if custom_refresh_value then
+            auto_meal_refresh = false -- exclusive with the canteen meal
+            meal_cleared = false
+        end
+        save_config()
+    end
+    imgui.same_line()
+    imgui.text(string.format("(reapply at %s left)", fmt_duration(MEAL_REFRESH_BELOW)))
+    if auto_custom_refresh and meal_cleared then
+        imgui.text("   paused after Clear meal; press Apply custom meal to resume")
+    end
+
+    if imgui.button("Apply custom meal") then request_action("apply_custom") end
+    imgui.same_line()
+    if imgui.button("Clear meal") then request_action("clear") end
+    imgui.same_line()
+    if imgui.button("Refresh data") then
+        data.ready = false
+        data.custom_ready = false
+        local ok, err = load_data()
+        lastStatus = ok and "data refreshed" or ("refresh failed: " .. tostring(err))
+    end
+
+    imgui.separator()
+    imgui.text("no items or ingredients are consumed; this is the game's grill meal.")
 end
 
 local function draw_consumables_section()
@@ -1530,8 +2098,13 @@ end
 local function draw_ui()
     if not imgui.tree_node("Meal Buffet v" .. VERSION) then return end
 
-    if imgui.button(panel == "meals" and "[ Meals ]" or "Meals") then
+    if imgui.button(panel == "meals" and "[ Canteen Meals ]" or "Canteen Meals") then
         panel = "meals"
+        save_config()
+    end
+    imgui.same_line()
+    if imgui.button(panel == "custom" and "[ Custom Meal ]" or "Custom Meal") then
+        panel = "custom"
         save_config()
     end
     imgui.same_line()
@@ -1541,7 +2114,9 @@ local function draw_ui()
     end
     imgui.separator()
 
-    if panel == "consumables" then
+    if panel == "custom" then
+        draw_custom_meal_section()
+    elseif panel == "consumables" then
         draw_consumables_section()
     else
         draw_meal_section()

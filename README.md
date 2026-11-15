@@ -1,17 +1,16 @@
 # Meal Buffet
 
-> **Status: v0.3.0.** Meals and consumables were verified in the hub, at camp and
-> during a quest for 0.2.0 (including presets and the quest auto toggles). The
-> new Meals toggle, *Auto refresh outside quest*, still needs an in-game check.
+> **Status: v0.4.0.** Canteen meals, custom grill meals and consumables are
+> verified in the hub, at camp and during quests.
 
 **A REFramework mod for Monster Hunter Wilds.** [Nexus page](https://www.nexusmods.com/monsterhunterwilds/mods/5321) · [Releases](https://github.com/Diegoeyza/meal-buffet/releases)
 
-Applies any canteen meal, and
-any consumable buff (drugs, seeds, pills, powders, drinks), to your own hunter
-on demand from the REFramework menu — no canteen trip, no item used, no voucher.
+Applies any canteen meal, any custom grill meal, and any consumable buff
+(drugs, seeds, pills, powders, drinks) to your own hunter on demand from the
+REFramework menu — no canteen trip, no item used, no voucher.
 
-Pick a meal set or tick the consumables you want, press Apply. Works in the hub,
-at camp, and during a quest.
+Pick a meal set, build a custom meal, or tick the consumables you want, then
+press Apply. Works in the hub, at camp, and during a quest.
 
 ## Replaces Meal Stripper
 
@@ -19,7 +18,7 @@ Meal Buffet includes the same one-click meal strip: the **Clear meal** button.
 It also removes the need to strip before eating again — applying a new meal
 replaces the active one directly. Remove Meal Stripper if it is installed.
 
-## Meals
+## Canteen Meals
 
 - **Every meal set**: the list is enumerated from the game's own meal master
   data (Kunafa, Azuz, Slid, Suja and the special/event sets), so nothing is
@@ -31,11 +30,35 @@ replaces the active one directly. Remove Meal Stripper if it is installed.
   line describing what it does (toggleable).
 - **Clear meal**: removes the active meal (max HP/stamina, attack/defence, food
   skills, timer and flags) — the Meal Stripper behaviour.
-- **Auto refresh outside quest**: while you are in the hub or at a camp, the
-  meal you last applied is re-applied when it expires or has 20 minutes
-  left, so you keep the food skills without eating again. Paused after
-  *Clear meal* until you press *Apply meal* again.
+- **Auto refresh canteen meal outside quest**: while you are in the hub or at a
+  camp, the canteen meal you last applied is re-applied when it expires or has
+  20 minutes left. Paused after *Clear meal* until you apply again.
 - **No cost**: no Meal Voucher, no ingredients, no canteen visit.
+
+## Custom Meal
+
+The game's grill meal: a ration plus an ingredient and a finishing touch.
+
+- **Ration**: Meat (Atk +2), Fish (Def +4) or Veggies (Def +2, Resist +3);
+  50 minutes, HP +50 and Stamina +150.
+- **Additional Ingredient**: every ingredient from the game's food data, with
+  its real name and food skill. It adds its skill and **+20 minutes**.
+- **Finishing Touch**: every finishing food, with its name, food skill and
+  **+5 resistance**. It does not add time.
+- **Two random buffs, one per ingredient**: each can be the game's own roll,
+  nothing, or a specific food skill from that ingredient's pool.
+- **Nothing is consumed**: ingredients are not taken from your pouch and do not
+  need to be in stock, so the full ingredient list is available.
+- **Duration**: 50 minutes for the ration, 70 with an additional ingredient.
+- **Apply custom meal** / **Clear meal**: same direct-apply path as the canteen
+  meals.
+- **Auto refresh custom meal outside quest**: the custom meal you last applied
+  is re-applied when it expires or has 20 minutes left. It is **exclusive** with
+  the canteen refresh checkbox — turning one on turns the other off.
+
+Both refresh checkboxes remember the last applied meal of their kind, including
+the random-slot picks, across menu closes and game restarts. The current
+selections are saved in `reframework/data/meal_buffet.json`.
 
 ## Consumables
 
@@ -71,24 +94,42 @@ replaces the active one directly. Remove Meal Stripper if it is installed.
 The active meal is `app.cHunterMealEffect` on the local hunter; the meal
 definition itself is an `app.cMealEffect` attached to it.
 
-Per meal apply, the mod:
+Canteen meals:
 
-1. reads the chosen canteen set from
+1. read the chosen canteen set from
    `app.user_data.MealDataLobby` (via `app.MealUtil.getMealDataLobby`),
-2. creates a fresh `app.cMealEffect` and fills it with
+2. create a fresh `app.cMealEffect` and fill it with
    `copyFrom(app.user_data.MealDataLobby.cData, false)`,
-3. adds the extra buffs with `addRandomTableParam(tableId)` (the game's own
+3. add the extra buffs with `addRandomTableParam(tableId)` (the game's own
    weighted roll) or `addRandomData(record)` (an exact pick),
-4. hands it to the hunter with `cHunterMealEffect:setMealEffect(effect, false)`,
-5. writes the end state a real canteen eat leaves behind:
+4. hand it to the hunter with `cHunterMealEffect:setMealEffect(effect, false)`,
+5. write the end state a real canteen eat leaves behind:
    `_DurationTimer = _TimerMax = minutes * 60`, both active flags true.
+
+Custom meals:
+
+1. read the ration from `app.user_data.MealData` and fill the effect with
+   `copyFrom(app.user_data.MealData.cData, false)` (base stats and 50 minutes),
+2. add the ingredient and finishing touch with
+   `addParam(app.user_data.FoodData.cData, gameRoll)` — this adds the food's
+   skill, its duration and its resistance; `gameRoll = true` also rolls one of
+   its random skills,
+3. for an exact random pick, `addParam(..., false)` followed by
+   `addRandomData(record)`,
+4. attach it and set the timer to the ration plus ingredient time
+   (50 + 20 = 70 minutes).
+
+The two refresh checkboxes poll `app.MissionManager.get_IsPlayingQuest()` a few
+times a second (no hooks). Outside a quest, when the active meal is gone or has
+20 minutes left, the mod re-applies the last applied meal of the checked kind.
+Only one of the two checkboxes can be on.
 
 Consumable buffs are applied through `app.cHunterStatus._ItemBuff` with the
 game's own `activateItemBuff(buffType, effectRate, timeScale)`: the effect rate
 is `1.0` and the time scale is `1.0` or the Item Prolonger multiplier. Clearing
 a buff calls `deactivateItemBuff(buffType)`. The quest toggles poll
-`app.MissionManager.get_IsPlayingQuest()` a few times a second (no hooks), and
-the Hot/Cool pick reads the locale from the active quest data.
+`app.MissionManager.get_IsPlayingQuest()`, and the Hot/Cool pick reads the
+locale from the active quest data.
 
 Only the user-controlled hunter is ever targeted. No save data is written, no
 game files are modified, nothing talks to the network, and every SDK call is
@@ -115,17 +156,26 @@ game folder (Nexus/Vortex).
 ## Usage
 
 1. REFramework menu (Insert) → **Script Generated UI** → **Meal Buffet**.
-2. Top of the panel: **Meals** / **Consumables**.
+2. Top of the panel: **Canteen Meals** / **Custom Meal** / **Consumables**.
 
-Meals:
+Canteen Meals:
 
 1. `< Prev` / `Next >` pick a meal set. Base stats and fixed skills are listed.
 2. For each extra buff slot, `<` / `>` cycles `game roll` → `none` → each
    specific buff; picked buffs show their description.
 3. Press **Apply meal**. The `active skills` list shows what landed.
 4. Press **Clear meal** to remove the active meal.
-5. Tick **Auto refresh outside quest** to keep the last applied meal topped up
-   in the hub and at camp (reapplied at 20 minutes left).
+5. Tick **Auto refresh canteen meal outside quest** to keep the last applied
+   canteen meal topped up in the hub and at camp (reapplied at 20 minutes left).
+
+Custom Meal:
+
+1. `<` / `>` pick the ration, Additional Ingredient and Finishing Touch.
+2. For each of the two random slots, `<` / `>` cycles `game roll` → `none` →
+   each food skill in that ingredient's pool.
+3. Press **Apply custom meal**.
+4. Tick **Auto refresh custom meal outside quest** to keep the last applied
+   custom meal topped up. This turns the canteen refresh off, and vice versa.
 
 Consumables:
 
@@ -141,21 +191,22 @@ Reload the script any time: REFramework menu → Script → **Reset scripts**.
 
 ## Status and limits
 
-v0.3.0. Meals and consumables are verified in game (hub and quests), including
-presets, the Item Prolonger toggle and the auto toggles. Meal sets and item
-buffs are the game's own data, so a game patch that renames an internal field or
-method makes the panel report the failing call instead of throwing — a patch may
-still need a mod update. Treat it as a single-player / co-op convenience tool
-rather than a balance mod.
+v0.4.0. Canteen meals, custom meals and consumables are verified in game (hub
+and quests), including the refresh checkboxes and their exclusivity. Meal sets,
+ingredients and item buffs are the game's own data, so a game patch that renames
+an internal field or method makes the panel report the failing call instead of
+throwing — a patch may still need a mod update. Treat it as a single-player /
+co-op convenience tool rather than a balance mod.
 
 See [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 
 - The apply paths were established with development probes (meal type surface and
-  master data, meal apply API, then the consumable item-buff API). They are not
-  shipped; `tools/consumables_probe.lua` is kept for future game patches, and the
-  meal probes remain in the git history.
+  master data, the canteen apply API, the consumable item-buff API, then the
+  custom-meal FoodData surface). They are not shipped;
+  `tools/consumables_probe.lua` and `tools/custom_meal_probe.lua` are kept for
+  future game patches, and the older probes remain in the git history.
 - `./package.sh` builds both release zips into `dist/`. It reads the version
   from a `local VERSION = "..."` line in `reframework/meal_buffet.lua`.
 - If a game patch renames an internal field or method, the mod reports the

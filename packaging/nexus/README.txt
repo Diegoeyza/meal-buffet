@@ -1,9 +1,10 @@
 Meal Buffet — REFramework mod for Monster Hunter Wilds
 ====================================================
 
-Applies any canteen meal, and any consumable buff, to YOUR hunter on demand,
-without walking to the canteen and without spending a Meal Voucher, ingredients
-or items. Works in the hub, at camp, and during a quest.
+Applies any canteen meal, any custom grill meal, and any consumable buff to
+YOUR hunter on demand, without walking to the canteen and without spending a
+Meal Voucher, ingredients or items. Works in the hub, at camp, and during a
+quest.
 
 This mod replaces Meal Stripper: the Clear meal button is the same one-click
 meal strip, and applying a new meal replaces the active one directly, so you
@@ -38,9 +39,9 @@ USAGE
 -----
   1. Press Insert to open the REFramework menu.
   2. Script Generated UI -> Meal Buffet.
-  3. Pick Meals or Consumables at the top of the panel.
+  3. Pick Canteen Meals, Custom Meal or Consumables at the top of the panel.
 
-  Meals:
+  Canteen Meals:
   - < Prev / Next > pick a meal set. Its base stats and fixed skills are
     listed.
   - For each extra buff slot, < / > cycles: game roll -> none -> a specific
@@ -48,9 +49,21 @@ USAGE
   - Press "Apply meal". The active skills list at the top shows what landed.
   - Press "Clear meal" to remove the active meal (this is the Meal Stripper
     strip).
-  - "Auto refresh outside quest" reapplies the last meal when it expires (or
-    has 20 minutes left) while you are in the hub or at camp. It pauses
-    after "Clear meal" until you apply again.
+  - "Auto refresh canteen meal outside quest" reapplies the last applied
+    canteen meal when it expires (or has under 20 minutes left) while you are
+    in the hub or at camp.
+
+  Custom Meal:
+  - The game's grill meal: ration (Meat/Fish/Veggies), Additional Ingredient
+    (+20 min) and Finishing Touch (+5 resist).
+  - Every ingredient is available; nothing is consumed.
+  - Pick one random food skill per ingredient: game roll, none, or a specific
+    skill from that ingredient's pool.
+  - Press "Apply custom meal". Duration is 50 minutes, or 70 with an
+    additional ingredient.
+  - "Auto refresh custom meal outside quest" reapplies the last applied custom
+    meal. It is exclusive with the canteen refresh: turning one on turns the
+    other off.
 
   Consumables:
   - Drugs, seeds, pills, powders and drinks. Tick what you want and press
@@ -66,12 +79,13 @@ USAGE
 
 NOTES
 -----
-- Meals, fixed skills, buff durations and item buffs come from the game at
-  runtime, so a title update shows up without a mod update.
-- Applying a meal replaces whatever meal is already active. Drugs share a slot
-  with their mega version, and a seed shares a slot with its pill.
-- Selections, the four preset slots and both auto toggles are saved to
-  reframework/data/meal_buffet.json.
+- Meals, ingredients, food skills, buff durations and item buffs come from the
+  game at runtime, so a title update shows up without a mod update.
+- Applying a meal replaces whatever meal is already active. Canteen drugs share
+  a slot with their mega version, and a seed shares a slot with its pill.
+- Selections, the four consumable preset slots, the last applied meals and both
+  refresh checkboxes are saved to reframework/data/meal_buffet.json.
+- Clear meal pauses the active refresh until you apply again.
 - If a game patch renames an internal field or method, the panel reports the
   failing call instead of throwing.
 - Reload the script any time: REFramework menu -> "Script" -> "Reset scripts".

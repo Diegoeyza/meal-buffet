@@ -96,13 +96,13 @@ The stamina gauge's **maximum capacity** shrinks over time as your hunter gets
 hungry. The meal bonus (`_MaxStaminaAdd`) is a separate buff and does not stop
 that decay, which is why a meal can be active while the bar is still capped low.
 
-- **Fill stamina max**: raises the capacity to the game's ration limit (150),
+- **Eat ration**: raises the capacity to the game's ration limit (150),
   exactly like eating a ration. It also fills the current gauge with the new
   capacity and resets the hunger countdown so the bar does not drop again
   immediately.
-- **Auto fill stamina max on quest start**: one-shot per quest, next to the
-  existing quest-start toggles. It never runs during the quest. A checkbox
-  switched on mid-quest waits for the next quest.
+- **Auto eat ration on quest start**: one-shot per quest, next to the existing
+  quest-start toggles. It never runs during the quest. A checkbox switched on
+  mid-quest waits for the next quest.
 - **No item is consumed** and nothing has to be in your pouch.
 
 ## How it works
@@ -211,9 +211,9 @@ Consumables:
 4. **Auto preset on quest start** / **Auto Hot/Cool Drink on quest start** are
    one-shot per quest. The panel shows the current quest `stage` so the drink
    decision is visible.
-5. At the top, **Fill stamina max** raises the maximum stamina to the ration
-   limit (150) and fills the current gauge with it; **Auto fill stamina max on
-   quest start** does it once when a quest begins.
+5. At the top, **Eat ration** raises the maximum stamina to the ration limit
+   (150) and fills the current gauge with it; **Auto eat ration on quest
+   start** does it once when a quest begins.
 
 Reload the script any time: REFramework menu → Script → **Reset scripts**.
 

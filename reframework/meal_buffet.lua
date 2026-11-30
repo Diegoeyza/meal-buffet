@@ -2144,15 +2144,15 @@ local function draw_stamina_block()
         imgui.text("stamina max: unavailable (" .. tostring(src) .. ")")
     end
 
-    if imgui.button("Fill stamina max") then fill_stamina_cap() end
+    if imgui.button("Eat ration (stamina)") then fill_stamina_cap() end
     imgui.same_line()
     local changed, value = imgui.checkbox(
-        "Auto fill stamina max on quest start", auto_stamina_cap)
+        "Auto eat ration on quest start", auto_stamina_cap)
     if changed then
         auto_stamina_cap = value
         save_config()
     end
-    imgui.text("raises the capacity to the ration limit; the current gauge fills with it.")
+    imgui.text("raises the capacity to the ration limit and fills it; no item is consumed.")
     imgui.separator()
 end
 

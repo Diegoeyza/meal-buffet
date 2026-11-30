@@ -4,9 +4,9 @@
 - **Stamina max (hunger)**: raises the stamina capacity to the game's ration
   limit (150) with `_RequestAddMaxStamina`, fills the current gauge like a
   ration, and resets the hunger countdown. The old temporary-cap write is gone.
-- Manual **Fill stamina max** button in the Consumables panel.
-- **Auto fill stamina max on quest start**: one-shot per quest, next to the
-  existing quest-start toggles. It never runs mid-quest.
+- Manual **Eat ration** button in the Consumables panel.
+- **Auto eat ration on quest start**: one-shot per quest, next to the existing
+  quest-start toggles. It never runs mid-quest.
 - The setting persists in `reframework/data/meal_buffet.json`.
 
 ## 0.4.0 — 2026-11-15

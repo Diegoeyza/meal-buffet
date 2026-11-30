@@ -222,29 +222,35 @@ local function values(sta)
     return out
 end
 
+local STATIC = {}
+
 local function dump_stamina(who)
     local sta = stamina_of(who)
     if sta == nil then return { ok = false, reason = "no_stamina_object" } end
-    local td = safe(function() return sta:get_type_definition() end)
-    local fields = {}
-    for _, f in ipairs(safe(function() return td:get_fields() end) or {}) do
-        fields[#fields + 1] = {
-            name = safe(function() return f:get_name() end),
-            type = safe(function() return f:get_type():get_name() end),
-        }
-    end
-    local methods = {}
-    for _, m in ipairs(safe(function() return td:get_methods() end) or {}) do
-        methods[#methods + 1] = {
-            name = safe(function() return m:get_full_name() end),
-            params = safe(function() return m:get_num_params() end),
-        }
+    if STATIC.type == nil then
+        local td = safe(function() return sta:get_type_definition() end)
+        local fields, methods = {}, {}
+        for _, f in ipairs(safe(function() return td:get_fields() end) or {}) do
+            fields[#fields + 1] = {
+                name = safe(function() return f:get_name() end),
+                type = safe(function() return f:get_type():get_name() end),
+            }
+        end
+        for _, m in ipairs(safe(function() return td:get_methods() end) or {}) do
+            methods[#methods + 1] = {
+                name = safe(function() return m:get_full_name() end),
+                params = safe(function() return m:get_num_params() end),
+            }
+        end
+        STATIC.type = type_name(sta)
+        STATIC.fields = fields
+        STATIC.methods = methods
     end
     return {
         ok = true,
-        type = type_name(sta),
-        fields = fields,
-        methods = methods,
+        type = STATIC.type,
+        fields = STATIC.fields,
+        methods = STATIC.methods,
         values = values(sta),
     }
 end

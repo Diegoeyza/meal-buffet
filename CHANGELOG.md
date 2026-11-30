@@ -1,13 +1,11 @@
 # Changelog
 
 ## 0.5.0 — 2026-11-29
-- **Stamina cap (hunger)**: restores the hunger-reduced max stamina to the full
-  bar (100, or 150 with a meal) using the game's own `cHunterStamina` fields.
-  It writes the cap immediately, asks the game to heal it, resets the hunger
-  countdown, and retries for a few seconds if the game is recalculating. The
-  current stamina gauge is untouched.
-- Manual **Fill stamina cap** button in the Consumables panel.
-- **Auto fill stamina cap on quest start**: one-shot per quest, next to the
+- **Stamina max (hunger)**: raises the stamina capacity to the game's ration
+  limit (150) with `_RequestAddMaxStamina`, fills the current gauge like a
+  ration, and resets the hunger countdown. The old temporary-cap write is gone.
+- Manual **Fill stamina max** button in the Consumables panel.
+- **Auto fill stamina max on quest start**: one-shot per quest, next to the
   existing quest-start toggles. It never runs mid-quest.
 - The setting persists in `reframework/data/meal_buffet.json`.
 

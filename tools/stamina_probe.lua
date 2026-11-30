@@ -102,6 +102,19 @@ local function declared_call(obj, typeName, methodName)
     return safe(function() return m:call(obj) end)
 end
 
+local function call_sig(obj, signature, ...)
+    local td = safe(function() return obj:get_type_definition() end)
+    local m = td and safe(function() return td:get_method(signature) end)
+    if m == nil and td ~= nil then
+        local base = signature:match("^([^(]+)")
+        if base then m = safe(function() return td:get_method(base) end) end
+    end
+    if not m then return false, "no_method:" .. tostring(signature) end
+    local args = { ... }
+    local ok, err = pcall(function() m:call(obj, unpack(args)) end)
+    return ok, ok and "ok" or tostring(err)
+end
+
 -- DahliaFloatBox: read()/decode(), then m_value/_Value, then raw float.
 local function box_read(box)
     if box == nil then return nil end
@@ -210,13 +223,24 @@ local FIELDS = {
 
 local function values(sta)
     if sta == nil then return nil end
-    local out = { type = type_name(sta) }
+    local out = { type = type_name(sta), getters = {} }
     for _, name in ipairs(FIELDS) do
         local v = field_value(sta, name)
         if is_primitive(v) then
             out[name] = v
         elseif v ~= nil then
             out[name] = { type = type_name(v), value = box_read(v) }
+        end
+    end
+    for _, name in ipairs({
+        "get_StaminaLimit", "get_MaxStamina", "get_MaxStaminaTotal",
+        "get_StaminaTotal", "get_StaminaNormalized",
+    }) do
+        local v = call_method(sta, name)
+        if is_primitive(v) then
+            out.getters[name] = v
+        elseif v ~= nil then
+            out.getters[name] = { type = type_name(v), value = box_read(v) }
         end
     end
     return out
@@ -350,29 +374,6 @@ local function get_cap()
         box_read(field_value(sta, "_MaxStamina"))
 end
 
-local function box_write(box, value)
-    if box == nil then return false, "no_box" end
-    local td = safe(function() return box:get_type_definition() end)
-    if td == nil then return false, "no_type" end
-    for _, name in ipairs({ "write", "set", "write_float" }) do
-        for _, sig in ipairs({ name, name .. "(System.Single)", name .. "(System.Single, System.Int32)" }) do
-            local m = safe(function() return td:get_method(sig) end)
-            if m then
-                local ok = safe(function()
-                    if sig == name .. "(System.Single, System.Int32)" then
-                        m:call(box, value, 0)
-                    else
-                        m:call(box, value)
-                    end
-                    return true
-                end)
-                if ok then return true, sig end
-            end
-        end
-    end
-    return false, "no_writer"
-end
-
 re.on_frame(function()
     pcall(function()
         STATE.tick = STATE.tick + 1
@@ -458,9 +459,27 @@ re.on_draw_ui(function()
             end)
         end
         imgui.same_line()
-        if imgui.button("Write max box = 150") then
-            run_action("box write _MaxStamina = 150", function(sta)
-                local ok, err = box_write(field_value(sta, "_MaxStamina"), 150)
+        if imgui.button("setStaminaMax(limit)") then
+            run_action("method setStaminaMax(limit)", function(sta)
+                local limit = box_read(call_method(sta, "get_StaminaLimit")) or 150
+                local ok, err = call_sig(sta, "setStaminaMax(System.Single)", limit)
+                if not ok then error(err) end
+            end)
+        end
+        imgui.same_line()
+        if imgui.button("addStaminaMax(diff)") then
+            run_action("method addStaminaMax(limit - max)", function(sta)
+                local limit = box_read(call_method(sta, "get_StaminaLimit")) or 150
+                local max = box_read(call_method(sta, "get_MaxStamina")) or 0
+                local diff = math.max(0, limit - max)
+                local ok, err = call_sig(sta, "addStaminaMax(System.Single)", diff)
+                if not ok then error(err) end
+            end)
+        end
+        imgui.same_line()
+        if imgui.button("resetAutoMaxReduceTimer()") then
+            run_action("method resetAutoMaxReduceTimer()", function(sta)
+                local ok, err = call_sig(sta, "resetAutoMaxReduceTimer()")
                 if not ok then error(err) end
             end)
         end

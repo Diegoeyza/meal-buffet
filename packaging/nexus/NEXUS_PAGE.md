@@ -92,8 +92,8 @@ the random-slot picks, across menu closes and game restarts.
 [*][b]Slot rules[/b] — a drug and its mega version share a slot, and a seed and its pill share a slot: applying one replaces the other.
 [*][b]Auto preset on quest start[/b] — applies the selected preset once when a quest begins, never during the hunt.
 [*][b]Auto Hot/Cool Drink on quest start[/b] — one drink per quest based on the locale: Oilwell Basin gets a Cool Drink, Iceshard Cliffs (and the Omega Planetes arena) get a Hot Drink.
-[*][b]Stamina cap (hunger)[/b] — the stamina gauge's maximum shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Fill stamina cap[/b] restores that maximum to the full bar (100, or 150 with a meal) and resets the hunger countdown. The current stamina gauge is not refilled.
-[*][b]Auto fill stamina cap on quest start[/b] — one-shot per quest, never mid-quest.
+[*][b]Stamina max (hunger)[/b] — the stamina gauge's maximum capacity shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Fill stamina max[/b] raises the capacity to the game's ration limit (150), fills the current gauge like a ration and resets the hunger countdown.
+[*][b]Auto fill stamina max on quest start[/b] — one-shot per quest, never mid-quest.
 [/list]
 
 [line]
@@ -108,7 +108,7 @@ the random-slot picks, across menu closes and game restarts.
 [*]Canteen Meals: [b]< Prev[/b] / [b]Next >[/b] pick a set, [b]<[/b] / [b]>[/b] set each extra buff, then [b]Apply meal[/b].
 [*]Custom Meal: [b]<[/b] / [b]>[/b] pick the ration, Additional Ingredient and Finishing Touch; set each random slot; press [b]Apply custom meal[/b].
 [*]Consumables: tick buffs and press [b]Apply selected[/b], or press [b]Apply[/b] on a row. [b]Standard[/b] applies the built-in set; [b]Save selection[/b] stores your ticks in one of the four slots.
-[*]Stamina cap: press [b]Fill stamina cap[/b] in the Consumables panel, or enable [b]Auto fill stamina cap on quest start[/b] for a one-shot fill when a quest begins.
+[*]Stamina max: press [b]Fill stamina max[/b] in the Consumables panel, or enable [b]Auto fill stamina max on quest start[/b] for a one-shot fill when a quest begins.
 [*]The two outside-quest refresh checkboxes are exclusive; the quest-start toggles are one-shot per quest.
 [/list]
 
@@ -163,8 +163,8 @@ Default Steam path:
 
 [b]0.5.0[/b]
 [list]
-[*]Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to the full bar (100, or 150 with a meal) without touching the current gauge.
-[*]Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
+[*]Stamina max (hunger): Fill stamina max raises the stamina capacity to the ration limit (150), fills the current gauge like a ration and resets the hunger countdown.
+[*]Auto fill stamina max on quest start: one-shot per quest, never mid-quest.
 [/list]
 
 [b]0.4.0[/b]
@@ -216,8 +216,8 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 
 ```
 0.5.0
-- Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to the full bar (100, or 150 with a meal) without touching the current gauge.
-- Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
+- Stamina max (hunger): Fill stamina max raises the stamina capacity to the ration limit (150), fills the current gauge like a ration and resets the hunger countdown.
+- Auto fill stamina max on quest start: one-shot per quest, never mid-quest.
 
 0.4.0
 - Custom Meal tab: ration + Additional Ingredient + Finishing Touch, with real names, food skills, +20 min and +5 resist.

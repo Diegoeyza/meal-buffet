@@ -75,6 +75,9 @@ USAGE
   - "Auto Hot/Cool Drink on quest start" applies one drink based on the
     quest locale: ST103 Oilwell Basin -> Cool Drink, ST104 Iceshard Cliffs ->
     Hot Drink, ST402 Omega Planetes -> Hot Drink.
+  - "Fill stamina cap" restores the hunger-reduced maximum stamina to 100%.
+    The current stamina gauge is not refilled. "Auto fill stamina cap on quest
+    start" does it once when a quest begins, never mid-quest.
   - Nothing is consumed and nothing has to be in your pouch.
 
 NOTES

@@ -1,7 +1,8 @@
 # Meal Buffet
 
-> **Status: v0.4.0.** Canteen meals, custom grill meals and consumables are
-> verified in the hub, at camp and during quests.
+> **Status: v0.5.0.** Canteen meals, custom grill meals and consumables are
+> verified in the hub, at camp and during quests. The stamina-cap (hunger) fill
+> is new in 0.5.0 and pending in-game verification.
 
 **A REFramework mod for Monster Hunter Wilds.** [Nexus page](https://www.nexusmods.com/monsterhunterwilds/mods/5321) · [Releases](https://github.com/Diegoeyza/meal-buffet/releases)
 
@@ -89,6 +90,22 @@ selections are saved in `reframework/data/meal_buffet.json`.
 - **Remembers everything**: ticked buffs, the four slots, both auto toggles and
   the Item Prolonger setting live in `reframework/data/meal_buffet.json`.
 
+## Stamina cap (hunger)
+
+The stamina gauge's **maximum** shrinks over time as your hunter gets hungry.
+The meal bonus (`_MaxStaminaAdd`) is a separate buff and does not stop that
+decay, which is why a meal can be active while the bar is still capped low.
+
+- **Fill stamina cap**: restores the hunger-reduced maximum back to 100% with
+  the game's own `cHunterStamina` request flags (`_RequestHealStaminaMax` and
+  `_RequestResetAutoReduceTimer`), so the cap does not drop again immediately.
+- **Cap only**: the current stamina gauge is not refilled, and the hunger
+  system is not disabled.
+- **Auto fill stamina cap on quest start**: one-shot per quest, next to the
+  existing quest-start toggles. It never runs during the quest. A checkbox
+  switched on mid-quest waits for the next quest.
+- **No item is consumed** and nothing has to be in your pouch.
+
 ## How it works
 
 The active meal is `app.cHunterMealEffect` on the local hunter; the meal
@@ -130,6 +147,15 @@ is `1.0` and the time scale is `1.0` or the Item Prolonger multiplier. Clearing
 a buff calls `deactivateItemBuff(buffType)`. The quest toggles poll
 `app.MissionManager.get_IsPlayingQuest()`, and the Hot/Cool pick reads the
 locale from the active quest data.
+
+The stamina cap comes from the local hunter's `app.cHunterStamina` component
+(resolved through `app.HunterCharacter.get_HunterStamina`). Its
+`_TempMaxStamina` is the hunger-reduced maximum and `_MaxStamina` is the full
+maximum. The mod asks the game to restore it with
+`_RequestHealStaminaMax` and resets the hunger countdown with
+`_RequestResetAutoReduceTimer`; if the game ignores the request, it writes
+`_TempMaxStamina` directly as a fallback. The current `_Stamina` gauge is never
+touched.
 
 Only the user-controlled hunter is ever targeted. No save data is written, no
 game files are modified, nothing talks to the network, and every SDK call is
@@ -186,17 +212,21 @@ Consumables:
 4. **Auto preset on quest start** / **Auto Hot/Cool Drink on quest start** are
    one-shot per quest. The panel shows the current quest `stage` so the drink
    decision is visible.
+5. At the top, **Fill stamina cap** restores the hunger-reduced max stamina to
+   100%; **Auto fill stamina cap on quest start** does it once when a quest
+   begins. The current stamina gauge is not refilled.
 
 Reload the script any time: REFramework menu → Script → **Reset scripts**.
 
 ## Status and limits
 
-v0.4.0. Canteen meals, custom meals and consumables are verified in game (hub
-and quests), including the refresh checkboxes and their exclusivity. Meal sets,
-ingredients and item buffs are the game's own data, so a game patch that renames
-an internal field or method makes the panel report the failing call instead of
-throwing — a patch may still need a mod update. Treat it as a single-player /
-co-op convenience tool rather than a balance mod.
+v0.5.0. Canteen meals, custom meals and consumables are verified in game (hub
+and quests), including the refresh checkboxes and their exclusivity. The
+stamina-cap (hunger) fill is new in 0.5.0 and pending in-game verification.
+Meal sets, ingredients and item buffs are the game's own data, so a game patch
+that renames an internal field or method makes the panel report the failing
+call instead of throwing — a patch may still need a mod update. Treat it as a
+single-player / co-op convenience tool rather than a balance mod.
 
 See [CHANGELOG.md](CHANGELOG.md).
 
@@ -205,8 +235,9 @@ See [CHANGELOG.md](CHANGELOG.md).
 - The apply paths were established with development probes (meal type surface and
   master data, the canteen apply API, the consumable item-buff API, then the
   custom-meal FoodData surface). They are not shipped;
-  `tools/consumables_probe.lua` and `tools/custom_meal_probe.lua` are kept for
-  future game patches, and the older probes remain in the git history.
+  `tools/consumables_probe.lua`, `tools/custom_meal_probe.lua` and
+  `tools/stamina_probe.lua` are kept for future game patches, and the older
+  probes remain in the git history.
 - `./package.sh` builds both release zips into `dist/`. It reads the version
   from a `local VERSION = "..."` line in `reframework/meal_buffet.lua`.
 - If a game patch renames an internal field or method, the mod reports the

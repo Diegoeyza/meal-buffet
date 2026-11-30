@@ -1,5 +1,5 @@
 --
--- meal_buffet.lua v0.4.0 — apply any canteen meal, custom grill meal, or
+-- meal_buffet.lua v0.5.0 — apply any canteen meal, custom grill meal, or
 -- consumable buff to your hunter on demand
 --
 -- What it does:
@@ -26,6 +26,9 @@
 --       app.cHunterItemBuff:activateItemBuff(type, 1.0, timeScale)
 --     where timeScale is 1.0 or the Item Prolonger multiplier. No item is
 --     consumed and nothing has to be in the pouch.
+--   * stamina cap (hunger): restores app.cHunterStamina._TempMaxStamina to
+--     _MaxStamina with _RequestHealStaminaMax + _RequestResetAutoReduceTimer,
+--     manually or once at quest start. The current _Stamina gauge is untouched.
 --
 -- Proven on the current build by reframework/meal_apply_probe2.lua: the
 -- applied meal lists the same food skills in game as a real canteen meal.
@@ -46,7 +49,7 @@ local log = log
 local imgui = imgui
 local unpack = unpack or table.unpack
 
-local VERSION = "0.4.0"
+local VERSION = "0.5.0"
 local CONFIG_FILE = "meal_buffet.json"
 
 local ALREADY_LOADED = _G.MEAL_BUFFET_LOADED == true
@@ -159,10 +162,13 @@ local prolonger_level = nil   -- nil = follow the hunter's skill
 local panel = "meals"         -- "meals" | "consumables"
 local auto_on = false         -- apply a preset when a quest starts
 local auto_drinks = false     -- apply Hot/Cool Drink in hot/cold areas
+local auto_stamina_cap = false -- fill the hunger-reduced stamina cap at quest start
 local auto_preset = 1         -- 1 = Standard, 2..5 = user slots
 local auto_tick = 0
 local auto_in_quest = false
 local auto_drink_done = false   -- one drink per quest
+local auto_sta_done = true      -- one stamina-cap fill per quest
+local auto_sta_frames = 0       -- frames since the quest started
 local auto_start_frames = 0     -- frames since the quest started
 local auto_meal_refresh = false   -- re-apply the canteen selection outside a quest
 local auto_custom_refresh = false -- re-apply the custom selection outside a quest
@@ -170,6 +176,7 @@ local auto_meal_cooldown = 0      -- frames; avoids retry storms if apply fails
 local meal_cleared = false      -- user pressed Clear meal: do not fight it
 local last_meal_menu = nil      -- menu enum of the last applied canteen meal
 local last_meal = nil           -- last applied meal, canteen or custom
+local stamina_verify = nil      -- pending read-back after a stamina-cap request
 
 -- Custom meal selection. add/finish are ItemDef.ID values, or -1 for none.
 -- picks: -1 = game roll, 0 = none, >0 = data.random_pool[pick] (index + 1).
@@ -199,6 +206,12 @@ local function safe_str(v)
     local t = type(v)
     if t == "string" or t == "number" or t == "boolean" then return v end
     return tostring(v)
+end
+
+local function fmt_num(v)
+    v = tonumber(v)
+    if v == nil then return "?" end
+    return string.format("%.0f", v)
 end
 
 local function is_primitive(v)
@@ -233,6 +246,19 @@ local function field_value(obj, name)
     return safe(function() return f:get_data(is_static and nil or obj) end)
 end
 
+-- via.rds.DahliaFloatBox exposes read(); older box shapes carry m_value/_Value
+-- or the raw float at offset 0. Try all before giving up.
+local function box_float(value)
+    if value == nil then return nil end
+    if type(value) == "number" then return value end
+    local v = safe(function() return value:read() end)
+    if type(v) ~= "number" then v = safe(function() return value:decode() end) end
+    if type(v) ~= "number" then v = field_value(value, "m_value") end
+    if type(v) ~= "number" then v = field_value(value, "_Value") end
+    if type(v) ~= "number" then v = safe(function() return value:read_float(0) end) end
+    return type(v) == "number" and v or nil
+end
+
 local function write_field(obj, typeName, name, value)
     if obj == nil then return false, "no_object" end
     local ok = safe(function() obj:set_field(name, value) return true end)
@@ -252,6 +278,16 @@ local function call_method(obj, name)
     if v ~= nil then return v end
     local td = safe(function() return obj:get_type_definition() end)
     local m = td and safe(function() return td:get_method(name) end)
+    if not m then return nil end
+    return safe(function() return m:call(obj) end)
+end
+
+-- Inherited getters are not on an instance's dynamic type. Resolve the method
+-- through the declared type and call it with the instance as `this`.
+local function declared_call(obj, typeName, methodName)
+    if obj == nil then return nil end
+    local td = safe(sdk.find_type_definition, typeName)
+    local m = td and safe(function() return td:get_method(methodName) end)
     if not m then return nil end
     return safe(function() return m:call(obj) end)
 end
@@ -455,6 +491,33 @@ local function meal_object()
     if meal == nil then return nil, "no_meal_object" end
     if not tostring(src):find("^user_control") then return nil, "not_user_control" end
     return meal, src, st
+end
+
+-- The hunger system: app.cHunterStamina. Resolve through the declared types,
+-- because inherited getters are missing from the instance's dynamic type.
+local STAMINA_TYPE = "app.cHunterStamina"
+
+local function stamina_object()
+    local ch, st, src = local_character()
+    if not ch then return nil, src end
+    local sta = declared_call(ch, "app.HunterCharacter", "get_HunterStamina")
+    if sta == nil then sta = declared_call(st, "app.cHunterStatus", "get_Stamina") end
+    if sta == nil then sta = declared_call(st, "app.HunterStatus", "get_Stamina") end
+    if sta == nil then sta = field_value(st, "_Stamina") end
+    if sta == nil or sta == 0 then return nil, "no_stamina_object" end
+    if not tostring(src):find("^user_control") then return nil, "not_user_control" end
+    return sta, src, st
+end
+
+-- cap = the hunger-reduced maximum, max = the full maximum, cur = the gauge.
+local function stamina_values(sta)
+    if sta == nil then return nil end
+    local cap = tonumber(field_value(sta, "_TempMaxStamina"))
+    local max = box_float(field_value(sta, "_MaxStamina"))
+    local cur = box_float(field_value(sta, "_Stamina"))
+    local timer = tonumber(field_value(sta, "_AutoMaxReduceTimer"))
+    if cap == nil and max == nil and cur == nil then return nil end
+    return cap, max, cur, timer
 end
 
 -- ---------------------------------------------------------------------------
@@ -808,6 +871,7 @@ local function load_config()
     end
     if type(cfg.auto_on) == "boolean" then auto_on = cfg.auto_on end
     if type(cfg.auto_drinks) == "boolean" then auto_drinks = cfg.auto_drinks end
+    if type(cfg.auto_stamina_cap) == "boolean" then auto_stamina_cap = cfg.auto_stamina_cap end
     if type(cfg.auto_meal_refresh) == "boolean" then auto_meal_refresh = cfg.auto_meal_refresh end
     if type(cfg.auto_custom_refresh) == "boolean" then auto_custom_refresh = cfg.auto_custom_refresh end
     if auto_custom_refresh then auto_meal_refresh = false end
@@ -875,6 +939,7 @@ local function save_config()
             panel = panel,
             auto_on = auto_on,
             auto_drinks = auto_drinks,
+            auto_stamina_cap = auto_stamina_cap,
             auto_meal_refresh = auto_meal_refresh,
             auto_custom_refresh = auto_custom_refresh,
             last_meal_menu = last_meal and last_meal.menu or last_meal_menu,
@@ -1165,11 +1230,85 @@ local function apply_custom_last()
     apply_custom_meal(sel)
 end
 
+-- ---------------------------------------------------------------------------
+-- stamina cap (hunger)
+-- ---------------------------------------------------------------------------
+
+local function fill_stamina_cap()
+    local sta, src = stamina_object()
+    if not sta then
+        lastStatus = "stamina cap: unavailable (" .. tostring(src) .. ")"
+        return
+    end
+    local cap, max = stamina_values(sta)
+    if max ~= nil and max <= 0 then max = nil end
+    local before = cap
+
+    -- Prefer the game's own request flags; a ration/steak uses the same path.
+    local healOk = write_field(sta, STAMINA_TYPE, "_RequestHealStaminaMax", true)
+    local timerOk = write_field(sta, STAMINA_TYPE, "_RequestResetAutoReduceTimer", true)
+    if not healOk and not timerOk then
+        if max ~= nil then
+            local ok = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", max)
+            if ok then
+                lastStatus = string.format("stamina cap: %s -> %s (direct)",
+                    fmt_num(before), fmt_num(max))
+            else
+                lastStatus = "stamina cap: no request field and direct write failed"
+            end
+        else
+            lastStatus = "stamina cap: request fields not found"
+        end
+        log.info("[MealBuffet] " .. lastStatus)
+        return
+    end
+
+    stamina_verify = { stage = 1, count = 0, frames = 8, before = before, target = max }
+    lastStatus = string.format("stamina cap: requested (%s / %s)",
+        fmt_num(before), fmt_num(max))
+    log.info("[MealBuffet] " .. lastStatus)
+end
+
+local function verify_stamina()
+    local v = stamina_verify
+    if v == nil then return end
+    v.count = v.count + 1
+    if v.count < v.frames then return end
+
+    local sta = stamina_object()
+    local cap, max = stamina_values(sta)
+    local target = v.target or max
+
+    if v.stage == 1 then
+        if target ~= nil and cap ~= nil and cap >= target - 0.5 then
+            stamina_verify = nil
+            lastStatus = string.format("stamina cap: %s / %s", fmt_num(cap), fmt_num(target))
+            return
+        end
+        if target ~= nil and sta ~= nil then
+            local ok = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", target)
+            if ok then
+                stamina_verify = { stage = 2, count = 0, frames = 8, before = cap, target = target }
+                lastStatus = "stamina cap: request missed; wrote the cap directly"
+                return
+            end
+        end
+        stamina_verify = nil
+        lastStatus = string.format("stamina cap: still %s / %s", fmt_num(cap), fmt_num(target))
+        return
+    end
+
+    stamina_verify = nil
+    lastStatus = string.format("stamina cap: %s -> %s / %s",
+        fmt_num(v.before), fmt_num(cap), fmt_num(target))
+end
+
 local ACTIONS = {
     apply = apply_meal,
     apply_custom = apply_custom_meal,
     apply_canteen_last = apply_canteen_last,
     apply_custom_last = apply_custom_last,
+    fill_stamina = fill_stamina_cap,
     clear = clear_meal,
 }
 
@@ -1506,6 +1645,27 @@ local function try_auto_meal(in_quest)
     pending_action = auto_custom_refresh and "apply_custom_last" or "apply_canteen_last"
 end
 
+-- One-shot at quest start: restore the hunger-reduced stamina cap. Never
+-- polled during the quest, and a checkbox switched on mid-quest waits for the
+-- next quest.
+local function try_auto_stamina()
+    if not auto_stamina_cap or auto_sta_done then return end
+    auto_sta_frames = auto_sta_frames + 30
+    if auto_sta_frames > 900 then -- 15 s: stop looking, skip this quest
+        auto_sta_done = true
+        return
+    end
+    if pending_action ~= nil or pending_con ~= nil then return end
+    local sta = stamina_object()
+    if sta == nil then return end
+    auto_sta_done = true
+    local cap, max = stamina_values(sta)
+    if cap ~= nil and max ~= nil and max > 0 and cap >= max - 0.5 then
+        return -- already full
+    end
+    pending_action = "fill_stamina"
+end
+
 local function poll_auto_quest()
     local mm = safe(function() return sdk.get_managed_singleton("app.MissionManager") end)
     if mm == nil then return end
@@ -1516,16 +1676,21 @@ local function poll_auto_quest()
     if in_quest ~= true then
         auto_in_quest = false
         auto_drink_done = false
+        auto_sta_done = true -- inactive until the next quest start
+        auto_sta_frames = 0
         auto_start_frames = 0
         return
     end
     if auto_in_quest then
         try_auto_drink()
+        try_auto_stamina()
         return
     end
     if item_buff() == nil then return end -- hunter not ready yet: retry next poll
     auto_in_quest = true
     auto_drink_done = false
+    auto_sta_done = not auto_stamina_cap -- off at the start = do not fill mid-quest
+    auto_sta_frames = 0
     auto_start_frames = 0
     if auto_on and pending_con == nil and pending_action == nil then
         local name, buffs = preset_at(auto_preset)
@@ -1533,6 +1698,7 @@ local function poll_auto_quest()
             pending_con = { names = buffs, clear = false, label = "auto " .. name }
         end
     end
+    try_auto_stamina()
 end
 
 -- ---------------------------------------------------------------------------
@@ -1542,7 +1708,7 @@ end
 local function on_frame()
     auto_tick = auto_tick + 1
     if auto_meal_cooldown > 0 then auto_meal_cooldown = auto_meal_cooldown - 1 end
-    if (auto_on or auto_drinks or auto_meal_refresh or auto_custom_refresh)
+    if (auto_on or auto_drinks or auto_stamina_cap or auto_meal_refresh or auto_custom_refresh)
         and (auto_tick % 30) == 0 then
         if (auto_on or auto_drinks) and not con.ready then load_consumable_data() end
         local ok, err = pcall(poll_auto_quest)
@@ -1567,6 +1733,10 @@ local function on_frame()
         local ok, err = pcall(ACTIONS[name])
         if not ok then lastStatus = "error (" .. tostring(name) .. "): " .. tostring(err) end
         return
+    end
+    if stamina_verify ~= nil then
+        local ok, err = pcall(verify_stamina)
+        if not ok then log.warn("[MealBuffet] stamina verify: " .. tostring(err)) end
     end
     if verify_pending == nil then return end
     verify_pending.count = verify_pending.count + 1
@@ -1930,7 +2100,37 @@ local function draw_custom_meal_section()
     imgui.text("no items or ingredients are consumed; this is the game's grill meal.")
 end
 
+local function draw_stamina_block()
+    local sta, src = stamina_object()
+    local cap, max, _, timer = stamina_values(sta)
+    if sta ~= nil then
+        local pct = (cap ~= nil and max ~= nil and max > 0)
+            and math.floor((cap / max) * 100 + 0.5) or nil
+        imgui.text(string.format("stamina cap (hunger): %s / %s%s",
+            fmt_num(cap), fmt_num(max),
+            pct ~= nil and string.format("  (%d%%)", pct) or ""))
+        if timer ~= nil then
+            imgui.same_line()
+            imgui.text("  next drop in " .. fmt_duration(timer))
+        end
+    else
+        imgui.text("stamina cap (hunger): unavailable (" .. tostring(src) .. ")")
+    end
+
+    if imgui.button("Fill stamina cap") then request_action("fill_stamina") end
+    imgui.same_line()
+    local changed, value = imgui.checkbox(
+        "Auto fill stamina cap on quest start", auto_stamina_cap)
+    if changed then
+        auto_stamina_cap = value
+        save_config()
+    end
+    imgui.text("restores only the hunger-reduced maximum; the current stamina gauge is untouched.")
+    imgui.separator()
+end
+
 local function draw_consumables_section()
+    draw_stamina_block()
     if not con.ready then load_consumable_data() end
     if not con.ready then
         imgui.text("consumable data not available: " .. tostring(con.error))

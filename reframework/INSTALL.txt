@@ -1,8 +1,9 @@
 Meal Buffet — REFramework mod for Monster Hunter Wilds
 ====================================================
 
-Status: v0.4.0. Canteen meals, custom meals and consumables verified in the hub
-and in quests.
+Status: v0.5.0. Canteen meals, custom meals and consumables are verified in the
+hub and in quests. The stamina-cap (hunger) fill is new and pending in-game
+verification.
 
 What it does
 ------------
@@ -26,6 +27,13 @@ Immunizer, Hot Drink, Cool Drink). Tick the ones you want and press Apply
 selected, use the Standard preset, or save your own sets in the four slots.
 Nothing is consumed and nothing has to be in your pouch. Item Prolonger can be
 toggled on/off and overridden by level.
+
+Stamina cap (hunger): the stamina gauge's maximum shrinks over time as your
+hunter gets hungry; the meal bonus is a separate buff and does not stop it.
+"Fill stamina cap" restores the cap to 100% with the game's own request flags
+and resets the hunger countdown. The current stamina gauge is not refilled.
+"Auto fill stamina cap on quest start" does it once per quest, never mid-quest.
+No item is consumed.
 
 Auto refresh (outside a quest, one checkbox at a time):
 - Auto refresh canteen meal: re-applies the last applied canteen meal when it
@@ -86,6 +94,8 @@ Consumables:
      one of the four unnamed slots.
    - "Item Prolonger" toggles the duration bonus; < > overrides the level.
    - The quest-start toggles apply a preset or the map's Hot/Cool Drink.
+   - "Fill stamina cap" restores the hunger-reduced maximum to 100%; the
+     quest-start toggle does it once when a quest begins.
 
 Works in the hub, at camp, and during a quest.
 

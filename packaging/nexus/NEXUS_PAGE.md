@@ -1,8 +1,8 @@
-# Nexus page — Meal Buffet v0.4.0
+# Nexus page — Meal Buffet v0.5.0
 
 **Live:** https://www.nexusmods.com/monsterhunterwilds/mods/5321
 
-Upload `dist/MealBuffet-0.4.0.zip` as the main file (Vortex-ready layout).
+Upload `dist/MealBuffet-0.5.0.zip` as the main file (Vortex-ready layout).
 
 The Nexus description field uses **BBCode** (not Markdown). Paste the blocks
 below straight into the matching fields (BBCode/source view).
@@ -92,6 +92,8 @@ the random-slot picks, across menu closes and game restarts.
 [*][b]Slot rules[/b] — a drug and its mega version share a slot, and a seed and its pill share a slot: applying one replaces the other.
 [*][b]Auto preset on quest start[/b] — applies the selected preset once when a quest begins, never during the hunt.
 [*][b]Auto Hot/Cool Drink on quest start[/b] — one drink per quest based on the locale: Oilwell Basin gets a Cool Drink, Iceshard Cliffs (and the Omega Planetes arena) get a Hot Drink.
+[*][b]Stamina cap (hunger)[/b] — the stamina gauge's maximum shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Fill stamina cap[/b] restores that maximum to 100% and resets the hunger countdown. The current stamina gauge is not refilled.
+[*][b]Auto fill stamina cap on quest start[/b] — one-shot per quest, never mid-quest.
 [/list]
 
 [line]
@@ -106,6 +108,7 @@ the random-slot picks, across menu closes and game restarts.
 [*]Canteen Meals: [b]< Prev[/b] / [b]Next >[/b] pick a set, [b]<[/b] / [b]>[/b] set each extra buff, then [b]Apply meal[/b].
 [*]Custom Meal: [b]<[/b] / [b]>[/b] pick the ration, Additional Ingredient and Finishing Touch; set each random slot; press [b]Apply custom meal[/b].
 [*]Consumables: tick buffs and press [b]Apply selected[/b], or press [b]Apply[/b] on a row. [b]Standard[/b] applies the built-in set; [b]Save selection[/b] stores your ticks in one of the four slots.
+[*]Stamina cap: press [b]Fill stamina cap[/b] in the Consumables panel, or enable [b]Auto fill stamina cap on quest start[/b] for a one-shot fill when a quest begins.
 [*]The two outside-quest refresh checkboxes are exclusive; the quest-start toggles are one-shot per quest.
 [/list]
 
@@ -158,6 +161,12 @@ Default Steam path:
 
 [size=5][b]Changelog[/b][/size]
 
+[b]0.5.0[/b]
+[list]
+[*]Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to 100% without touching the current gauge.
+[*]Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
+[/list]
+
 [b]0.4.0[/b]
 [list]
 [*]Custom Meal tab: ration + Additional Ingredient + Finishing Touch, with real names, food skills, +20 min and +5 resist.
@@ -206,6 +215,10 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 **Changelog field:**
 
 ```
+0.5.0
+- Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to 100% without touching the current gauge.
+- Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
+
 0.4.0
 - Custom Meal tab: ration + Additional Ingredient + Finishing Touch, with real names, food skills, +20 min and +5 resist.
 - Two random-buff slots per custom meal: game roll, none, or a specific food skill.
@@ -230,9 +243,9 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 - First release: meal picker, random extra buffs, Apply meal, Clear meal.
 ```
 
-**File to upload:** `dist/MealBuffet-0.4.0.zip`
+**File to upload:** `dist/MealBuffet-0.5.0.zip`
 
 **Suggested Nexus metadata:**
 - Category: Gameplay
-- Version: 0.4.0
+- Version: 0.5.0
 - Requirements: REFramework for MH Wilds

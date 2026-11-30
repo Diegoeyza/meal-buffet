@@ -1,8 +1,8 @@
-# Nexus page — Meal Buffet v0.5.0
+# Nexus page — Meal Buffet v0.5.1
 
 **Live:** https://www.nexusmods.com/monsterhunterwilds/mods/5321
 
-Upload `dist/MealBuffet-0.5.0.zip` as the main file (Vortex-ready layout).
+Upload `dist/MealBuffet-0.5.1.zip` as the main file (Vortex-ready layout).
 
 The Nexus description field uses **BBCode** (not Markdown). Paste the blocks
 below straight into the matching fields (BBCode/source view).
@@ -93,7 +93,7 @@ the random-slot picks, across menu closes and game restarts.
 [*][b]Auto preset on quest start[/b] — applies the selected preset once when a quest begins, never during the hunt.
 [*][b]Auto Hot/Cool Drink on quest start[/b] — one drink per quest based on the locale: Oilwell Basin gets a Cool Drink, Iceshard Cliffs (and the Omega Planetes arena) get a Hot Drink.
 [*][b]Stamina max (hunger)[/b] — the stamina gauge's maximum capacity shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Eat ration[/b] raises the capacity to the game's ration limit (150), fills the current gauge like a ration and resets the hunger countdown.
-[*][b]Auto eat ration on quest start[/b] — one-shot per quest, never mid-quest.
+[*][b]Auto eat ration on quest start[/b] — always runs once at quest start, even at full stamina, so the hunger timer is fresh. Never mid-quest.
 [/list]
 
 [line]
@@ -108,7 +108,7 @@ the random-slot picks, across menu closes and game restarts.
 [*]Canteen Meals: [b]< Prev[/b] / [b]Next >[/b] pick a set, [b]<[/b] / [b]>[/b] set each extra buff, then [b]Apply meal[/b].
 [*]Custom Meal: [b]<[/b] / [b]>[/b] pick the ration, Additional Ingredient and Finishing Touch; set each random slot; press [b]Apply custom meal[/b].
 [*]Consumables: tick buffs and press [b]Apply selected[/b], or press [b]Apply[/b] on a row. [b]Standard[/b] applies the built-in set; [b]Save selection[/b] stores your ticks in one of the four slots.
-[*]Stamina max: press [b]Eat ration[/b] in the Consumables panel, or enable [b]Auto eat ration on quest start[/b] for a one-shot fill when a quest begins.
+[*]Stamina max: press [b]Eat ration[/b] in the Consumables panel, or enable [b]Auto eat ration on quest start[/b] for a one-shot ration at quest start (it also resets the hunger timer at full stamina).
 [*]The two outside-quest refresh checkboxes are exclusive; the quest-start toggles are one-shot per quest.
 [/list]
 
@@ -160,6 +160,11 @@ Default Steam path:
 [line]
 
 [size=5][b]Changelog[/b][/size]
+
+[b]0.5.1[/b]
+[list]
+[*]Auto eat ration on quest start now always runs once, resetting the hunger countdown even at 150/150 stamina.
+[/list]
 
 [b]0.5.0[/b]
 [list]
@@ -215,6 +220,9 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 **Changelog field:**
 
 ```
+0.5.1
+- Auto eat ration on quest start now always runs once, resetting the hunger countdown even at 150/150 stamina.
+
 0.5.0
 - Stamina max (hunger): Eat ration raises the stamina capacity to the ration limit (150), fills the current gauge like a ration and resets the hunger countdown.
 - Auto eat ration on quest start: one-shot per quest, never mid-quest.
@@ -243,9 +251,9 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 - First release: meal picker, random extra buffs, Apply meal, Clear meal.
 ```
 
-**File to upload:** `dist/MealBuffet-0.5.0.zip`
+**File to upload:** `dist/MealBuffet-0.5.1.zip`
 
 **Suggested Nexus metadata:**
 - Category: Gameplay
-- Version: 0.5.0
+- Version: 0.5.1
 - Requirements: REFramework for MH Wilds

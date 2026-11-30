@@ -1,6 +1,6 @@
 # Meal Buffet
 
-> **Status: v0.5.0.** Canteen meals, custom grill meals, consumables and the
+> **Status: v0.5.1.** Canteen meals, custom grill meals, consumables and the
 > stamina max (hunger) ration fill are verified in the hub, at camp and during
 > quests.
 
@@ -101,8 +101,9 @@ that decay, which is why a meal can be active while the bar is still capped low.
   capacity and resets the hunger countdown so the bar does not drop again
   immediately.
 - **Auto eat ration on quest start**: one-shot per quest, next to the existing
-  quest-start toggles. It never runs during the quest. A checkbox switched on
-  mid-quest waits for the next quest.
+  quest-start toggles. It always runs once, so it resets the hunger countdown
+  even if the bar is already full. It never runs during the quest. A checkbox
+  switched on mid-quest waits for the next quest.
 - **No item is consumed** and nothing has to be in your pouch.
 
 ## How it works
@@ -154,7 +155,9 @@ current capacity and `_TempMaxStamina` is the hunger-reduced cap. The mod sets
 `_RequestAddMaxStamina` for the missing capacity (the game's own ration path,
 which also fills the current gauge), mirrors `_TempMaxStamina` to the limit, and
 resets the hunger countdown with `_RequestResetAutoReduceTimer`. It re-asserts
-for a few seconds while the game applies the change.
+for a few seconds while the game applies the change. The quest-start auto calls
+the same fill even when the bar is already at 150/150, so the hunger timer is
+still reset.
 
 Only the user-controlled hunter is ever targeted. No save data is written, no
 game files are modified, nothing talks to the network, and every SDK call is
@@ -219,7 +222,7 @@ Reload the script any time: REFramework menu → Script → **Reset scripts**.
 
 ## Status and limits
 
-v0.5.0. Canteen meals, custom meals, consumables and the stamina max (hunger)
+v0.5.1. Canteen meals, custom meals, consumables and the stamina max (hunger)
 ration fill are verified in game (hub and quests), including the refresh
 checkboxes and their exclusivity. Meal sets, ingredients and item buffs are the
 game's own data, so a game patch that renames an internal field or method makes

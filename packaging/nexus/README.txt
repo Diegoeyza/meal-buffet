@@ -76,8 +76,9 @@ USAGE
     quest locale: ST103 Oilwell Basin -> Cool Drink, ST104 Iceshard Cliffs ->
     Hot Drink, ST402 Omega Planetes -> Hot Drink.
   - "Eat ration" raises the maximum stamina to the ration limit (150) and
-    fills the current gauge with it. "Auto eat ration on quest start" does it
-    once when a quest begins, never mid-quest.
+    fills the current gauge with it. "Auto eat ration on quest start" always
+    does it once at quest start, even at full stamina, so the hunger timer is
+    fresh.
   - Nothing is consumed and nothing has to be in your pouch.
 
 NOTES

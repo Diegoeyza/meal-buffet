@@ -1,7 +1,7 @@
 Meal Buffet — REFramework mod for Monster Hunter Wilds
 ====================================================
 
-Status: v0.5.0. Canteen meals, custom meals, consumables and the stamina max
+Status: v0.5.1. Canteen meals, custom meals, consumables and the stamina max
 (hunger) ration fill are verified in the hub and in quests.
 
 What it does
@@ -31,7 +31,8 @@ Stamina max (hunger): the stamina gauge's maximum capacity shrinks over time as
 your hunter gets hungry; the meal bonus is a separate buff and does not stop
 it. "Eat ration" raises the capacity to the game's ration limit (150), fills
 the current gauge with it and resets the hunger countdown. "Auto eat ration on
-quest start" does it once per quest, never mid-quest. No item is consumed.
+quest start" always does it once at quest start, even if the bar is already
+full, so the hunger timer is fresh. No item is consumed.
 
 Auto refresh (outside a quest, one checkbox at a time):
 - Auto refresh canteen meal: re-applies the last applied canteen meal when it

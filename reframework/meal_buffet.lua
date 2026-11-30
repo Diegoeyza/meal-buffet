@@ -50,7 +50,7 @@ local log = log
 local imgui = imgui
 local unpack = unpack or table.unpack
 
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 local CONFIG_FILE = "meal_buffet.json"
 
 local ALREADY_LOADED = _G.MEAL_BUFFET_LOADED == true
@@ -1283,7 +1283,8 @@ local function fill_stamina_cap()
     }
     if before_max ~= nil and before_max >= limit - 0.5 and before_cap ~= nil
         and before_cap >= limit - 0.5 then
-        lastStatus = string.format("stamina max: already %s / %s", fmt_num(before_max), fmt_num(limit))
+        lastStatus = string.format("stamina max: already %s / %s; hunger timer reset",
+            fmt_num(before_max), fmt_num(limit))
     else
         lastStatus = string.format("stamina max: %s -> %s  (cap %s -> %s)",
             fmt_num(before_max), fmt_num(limit), fmt_num(before_cap), fmt_num(limit))
@@ -1673,9 +1674,10 @@ local function try_auto_meal(in_quest)
     pending_action = auto_custom_refresh and "apply_custom_last" or "apply_canteen_last"
 end
 
--- One-shot at quest start: raise the stamina capacity to the ration limit.
--- Never polled during the quest, and a checkbox switched on mid-quest waits
--- for the next quest.
+-- One-shot at quest start: run the ration fill so the capacity, current gauge
+-- and hunger timer are all fresh. It still runs when the bar is already full,
+-- because a ration at full stamina still resets the hunger countdown. Never
+-- polled during the quest; a checkbox switched on mid-quest waits for the next.
 local function try_auto_stamina()
     if not auto_stamina_cap or auto_sta_done then return end
     auto_sta_frames = auto_sta_frames + 30
@@ -1687,12 +1689,6 @@ local function try_auto_stamina()
     local sta = stamina_object()
     if sta == nil then return end
     auto_sta_done = true
-    local cap, max, _, _, limit = stamina_values(sta)
-    if limit == nil then limit = STAMINA_LIMIT_FALLBACK end
-    if cap ~= nil and max ~= nil
-        and max >= limit - 0.5 and cap >= limit - 0.5 then
-        return -- already at the limit
-    end
     pending_action = "fill_stamina"
 end
 

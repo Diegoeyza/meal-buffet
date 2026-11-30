@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-11-30
+- **Auto eat ration on quest start** now always runs the ration fill once, so
+  the hunger countdown is reset even when the stamina bar is already 150/150.
+
 ## 0.5.0 — 2026-11-29
 - **Stamina max (hunger)**: raises the stamina capacity to the game's ration
   limit (150) with `_RequestAddMaxStamina`, fills the current gauge like a

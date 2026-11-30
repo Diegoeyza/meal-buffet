@@ -1280,7 +1280,12 @@ local function verify_stamina()
     local target = v.target or max
 
     if v.stage == 1 then
-        if target ~= nil and cap ~= nil and cap >= target - 0.5 then
+        if target == nil then
+            stamina_verify = nil
+            lastStatus = string.format("stamina cap: requested; cap now %s", fmt_num(cap))
+            return
+        end
+        if cap ~= nil and cap >= target - 0.5 then
             stamina_verify = nil
             lastStatus = string.format("stamina cap: %s / %s", fmt_num(cap), fmt_num(target))
             return

@@ -13,7 +13,7 @@
 -- REFramework menu -> Script Generated UI -> Stamina Probe. Eat a ration (or
 -- use "Simulate hunger") and watch the JSON + the in-game gauge.
 
-local VERSION = 1
+local VERSION = 2
 local OUT_FILE = "stamina_probe.json"
 local STAMINA_TYPE = "app.cHunterStamina"
 local SAMPLE_EVERY = 30   -- frames (0.5 s at 60 fps)
@@ -509,7 +509,20 @@ re.on_draw_ui(function()
             end)
         end
 
-        if imgui.button("Simulate hunger (cap = 40%)") then
+        if imgui.button("Simulate hunger (max 60)") then
+            run_action("setStaminaMax(60) + setStamina(60)", function(sta)
+                local max = box_read(call_method(sta, "get_MaxStamina")) or 150
+                local ok, err = call_sig(sta, "setStaminaMax(System.Single)", 60)
+                if not ok then
+                    ok, err = call_sig(sta, "addStaminaMax(System.Single)", 60 - max)
+                end
+                if not ok then error(err) end
+                call_sig(sta, "setStamina(System.Single)", 60)
+                write_field(sta, STAMINA_TYPE, "_TempMaxStamina", 60)
+            end)
+        end
+        imgui.same_line()
+        if imgui.button("Simulate hunger (temp cap 40%)") then
             run_action("direct _TempMaxStamina = 40% of max", function(sta)
                 local _, m = get_cap()
                 if m == nil or m <= 0 then error("no _MaxStamina value") end
@@ -533,8 +546,8 @@ re.on_draw_ui(function()
         end
 
         imgui.separator()
-        imgui.text("Suggested test: Simulate hunger -> Request heal max.")
-        imgui.text("Then watch cap/timer for ~10 s and check the HUD pips.")
+        imgui.text("Suggested test: Simulate hunger (max 60), then Eat ration")
+        imgui.text("(stamina) in the mod. Watch max/cap for ~10 s.")
         imgui.tree_pop()
     end)
 end)

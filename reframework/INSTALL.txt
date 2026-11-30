@@ -1,9 +1,8 @@
 Meal Buffet — REFramework mod for Monster Hunter Wilds
 ====================================================
 
-Status: v0.5.0. Canteen meals, custom meals and consumables are verified in the
-hub and in quests. The stamina max (hunger) fill is new and pending in-game
-verification.
+Status: v0.5.0. Canteen meals, custom meals, consumables and the stamina max
+(hunger) ration fill are verified in the hub and in quests.
 
 What it does
 ------------

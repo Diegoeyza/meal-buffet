@@ -1,8 +1,8 @@
 # Meal Buffet
 
-> **Status: v0.5.0.** Canteen meals, custom grill meals and consumables are
-> verified in the hub, at camp and during quests. The stamina max (hunger) fill
-> is new in 0.5.0 and pending in-game verification.
+> **Status: v0.5.0.** Canteen meals, custom grill meals, consumables and the
+> stamina max (hunger) ration fill are verified in the hub, at camp and during
+> quests.
 
 **A REFramework mod for Monster Hunter Wilds.** [Nexus page](https://www.nexusmods.com/monsterhunterwilds/mods/5321) · [Releases](https://github.com/Diegoeyza/meal-buffet/releases)
 
@@ -219,13 +219,13 @@ Reload the script any time: REFramework menu → Script → **Reset scripts**.
 
 ## Status and limits
 
-v0.5.0. Canteen meals, custom meals and consumables are verified in game (hub
-and quests), including the refresh checkboxes and their exclusivity. The
-stamina max (hunger) fill is new in 0.5.0 and pending in-game verification.
-Meal sets, ingredients and item buffs are the game's own data, so a game patch
-that renames an internal field or method makes the panel report the failing
-call instead of throwing — a patch may still need a mod update. Treat it as a
-single-player / co-op convenience tool rather than a balance mod.
+v0.5.0. Canteen meals, custom meals, consumables and the stamina max (hunger)
+ration fill are verified in game (hub and quests), including the refresh
+checkboxes and their exclusivity. Meal sets, ingredients and item buffs are the
+game's own data, so a game patch that renames an internal field or method makes
+the panel report the failing call instead of throwing — a patch may still need
+a mod update. Treat it as a single-player / co-op convenience tool rather than
+a balance mod.
 
 See [CHANGELOG.md](CHANGELOG.md).
 

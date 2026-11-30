@@ -96,9 +96,10 @@ The stamina gauge's **maximum** shrinks over time as your hunter gets hungry.
 The meal bonus (`_MaxStaminaAdd`) is a separate buff and does not stop that
 decay, which is why a meal can be active while the bar is still capped low.
 
-- **Fill stamina cap**: restores the hunger-reduced maximum back to 100% with
-  the game's own `cHunterStamina` request flags (`_RequestHealStaminaMax` and
-  `_RequestResetAutoReduceTimer`), so the cap does not drop again immediately.
+- **Fill stamina cap**: restores the hunger-reduced maximum to the full bar
+  (100, or 150 with a meal) using the game's own `cHunterStamina` fields. It
+  writes the cap immediately, asks the game to heal it, and resets the hunger
+  countdown so the cap does not drop again immediately.
 - **Cap only**: the current stamina gauge is not refilled, and the hunger
   system is not disabled.
 - **Auto fill stamina cap on quest start**: one-shot per quest, next to the
@@ -151,11 +152,12 @@ locale from the active quest data.
 The stamina cap comes from the local hunter's `app.cHunterStamina` component
 (resolved through `app.HunterCharacter.get_HunterStamina`). Its
 `_TempMaxStamina` is the hunger-reduced maximum and `_MaxStamina` is the full
-maximum. The mod asks the game to restore it with
-`_RequestHealStaminaMax` and resets the hunger countdown with
-`_RequestResetAutoReduceTimer`; if the game ignores the request, it writes
-`_TempMaxStamina` directly as a fallback. The current `_Stamina` gauge is never
-touched.
+maximum. The mod writes the cap directly to the full bar (base 100, the
+`_MaxStamina` value, or the active meal's `_MaxStaminaAdd`), asks the game to
+heal it with `_RequestHealStaminaMax`, and resets the hunger countdown with
+`_RequestResetAutoReduceTimer`. It re-asserts for a few seconds because the game
+can briefly clamp `_MaxStamina` to the old cap right after a meal expires. The
+current `_Stamina` gauge is never touched.
 
 Only the user-controlled hunter is ever targeted. No save data is written, no
 game files are modified, nothing talks to the network, and every SDK call is

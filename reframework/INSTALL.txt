@@ -30,10 +30,10 @@ toggled on/off and overridden by level.
 
 Stamina cap (hunger): the stamina gauge's maximum shrinks over time as your
 hunter gets hungry; the meal bonus is a separate buff and does not stop it.
-"Fill stamina cap" restores the cap to 100% with the game's own request flags
-and resets the hunger countdown. The current stamina gauge is not refilled.
-"Auto fill stamina cap on quest start" does it once per quest, never mid-quest.
-No item is consumed.
+"Fill stamina cap" restores the maximum to the full bar (100, or 150 with a
+meal), asks the game to heal it and resets the hunger countdown. The current
+stamina gauge is not refilled. "Auto fill stamina cap on quest start" does it
+once per quest, never mid-quest. No item is consumed.
 
 Auto refresh (outside a quest, one checkbox at a time):
 - Auto refresh canteen meal: re-applies the last applied canteen meal when it

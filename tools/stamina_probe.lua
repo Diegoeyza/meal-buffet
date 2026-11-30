@@ -224,6 +224,31 @@ end
 
 local STATIC = {}
 
+local function method_name(m)
+    local n = safe(function() return m:get_name() end)
+    if n == nil then n = safe(function() return m:get_full_name() end) end
+    return safe_str(n)
+end
+
+local function dump_box_type()
+    local td = safe(sdk.find_type_definition, "via.rds.DahliaFloatBox")
+    if td == nil then return nil end
+    local out = { type = safe(function() return td:get_full_name() end), fields = {}, methods = {} }
+    for _, f in ipairs(safe(function() return td:get_fields() end) or {}) do
+        out.fields[#out.fields + 1] = {
+            name = safe(function() return f:get_name() end),
+            type = safe(function() return f:get_type():get_name() end),
+        }
+    end
+    for _, m in ipairs(safe(function() return td:get_methods() end) or {}) do
+        out.methods[#out.methods + 1] = {
+            name = method_name(m),
+            params = safe(function() return m:get_num_params() end),
+        }
+    end
+    return out
+end
+
 local function dump_stamina(who)
     local sta = stamina_of(who)
     if sta == nil then return { ok = false, reason = "no_stamina_object" } end
@@ -238,19 +263,21 @@ local function dump_stamina(who)
         end
         for _, m in ipairs(safe(function() return td:get_methods() end) or {}) do
             methods[#methods + 1] = {
-                name = safe(function() return m:get_full_name() end),
+                name = method_name(m),
                 params = safe(function() return m:get_num_params() end),
             }
         end
         STATIC.type = type_name(sta)
         STATIC.fields = fields
         STATIC.methods = methods
+        STATIC.box = dump_box_type()
     end
     return {
         ok = true,
         type = STATIC.type,
         fields = STATIC.fields,
         methods = STATIC.methods,
+        box = STATIC.box,
         values = values(sta),
     }
 end
@@ -261,6 +288,7 @@ local STATE = {
     tick = 0,
     samples = {},
     actions = {},
+    pending = nil,
     status = "waiting for hunter",
     last_dump = nil,
 }
@@ -310,6 +338,7 @@ local function run_action(tag, fn)
         after = after,
     }
     while #STATE.actions > MAX_ACTIONS do table.remove(STATE.actions, 1) end
+    STATE.pending = { tag = tag, frames = 300, before = before }
     STATE.status = tag .. (ok and "" or (" FAILED: " .. tostring(err)))
     log("%s ok=%s", tag, tostring(ok))
 end
@@ -319,6 +348,29 @@ local function get_cap()
     if sta == nil then return nil end
     return tonumber(field_value(sta, "_TempMaxStamina")),
         box_read(field_value(sta, "_MaxStamina"))
+end
+
+local function box_write(box, value)
+    if box == nil then return false, "no_box" end
+    local td = safe(function() return box:get_type_definition() end)
+    if td == nil then return false, "no_type" end
+    for _, name in ipairs({ "write", "set", "write_float" }) do
+        for _, sig in ipairs({ name, name .. "(System.Single)", name .. "(System.Single, System.Int32)" }) do
+            local m = safe(function() return td:get_method(sig) end)
+            if m then
+                local ok = safe(function()
+                    if sig == name .. "(System.Single, System.Int32)" then
+                        m:call(box, value, 0)
+                    else
+                        m:call(box, value)
+                    end
+                    return true
+                end)
+                if ok then return true, sig end
+            end
+        end
+    end
+    return false, "no_writer"
 end
 
 re.on_frame(function()
@@ -345,6 +397,20 @@ re.on_frame(function()
         end
         if (STATE.tick % SAMPLE_EVERY) == 0 then sample() end
         if (STATE.tick % DUMP_EVERY) == 0 then dump() end
+        if STATE.pending ~= nil then
+            STATE.pending.frames = STATE.pending.frames - 1
+            if STATE.pending.frames <= 0 then
+                local sta_now = stamina_of(STATE.who)
+                STATE.actions[#STATE.actions + 1] = {
+                    t = os.date("%H:%M:%S"),
+                    tag = STATE.pending.tag .. " (result)",
+                    ok = true,
+                    before = STATE.pending.before,
+                    after = sta_now and values(sta_now) or nil,
+                }
+                STATE.pending = nil
+            end
+        end
     end)
 end)
 
@@ -378,10 +444,33 @@ re.on_draw_ui(function()
             end)
         end
 
-        if imgui.button("Add max +50") then
-            run_action("request _RequestAddMaxStamina 50", function(sta)
-                local ok, err = write_field(sta, STAMINA_TYPE, "_RequestAddMaxStamina", 50)
+        if imgui.button("Add max +150") then
+            run_action("request _RequestAddMaxStamina 150", function(sta)
+                local ok, err = write_field(sta, STAMINA_TYPE, "_RequestAddMaxStamina", 150)
                 if not ok then error(err) end
+            end)
+        end
+        imgui.same_line()
+        if imgui.button("Direct cap = 150") then
+            run_action("direct _TempMaxStamina = 150", function(sta)
+                local ok, err = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", 150)
+                if not ok then error(err) end
+            end)
+        end
+        imgui.same_line()
+        if imgui.button("Write max box = 150") then
+            run_action("box write _MaxStamina = 150", function(sta)
+                local ok, err = box_write(field_value(sta, "_MaxStamina"), 150)
+                if not ok then error(err) end
+            end)
+        end
+
+        if imgui.button("Heal + add 150") then
+            run_action("heal + additive 150", function(sta)
+                local a, ea = write_field(sta, STAMINA_TYPE, "_RequestHealStaminaMax", true)
+                local b, eb = write_field(sta, STAMINA_TYPE, "_RequestResetAutoReduceTimer", true)
+                local c, ec = write_field(sta, STAMINA_TYPE, "_RequestAddMaxStamina", 150)
+                if not a or not b or not c then error(tostring(ea or eb or ec)) end
             end)
         end
         imgui.same_line()

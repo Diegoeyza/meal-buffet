@@ -26,9 +26,11 @@
 --       app.cHunterItemBuff:activateItemBuff(type, 1.0, timeScale)
 --     where timeScale is 1.0 or the Item Prolonger multiplier. No item is
 --     consumed and nothing has to be in the pouch.
---   * stamina cap (hunger): restores app.cHunterStamina._TempMaxStamina to
---     _MaxStamina with _RequestHealStaminaMax + _RequestResetAutoReduceTimer,
---     manually or once at quest start. The current _Stamina gauge is untouched.
+--   * stamina cap (hunger): restores app.cHunterStamina._TempMaxStamina to the
+--     full bar (base 100, _MaxStamina, or the active meal's _MaxStaminaAdd)
+--     with a direct write plus _RequestHealStaminaMax and
+--     _RequestResetAutoReduceTimer, manually or once at quest start. The
+--     current _Stamina gauge is untouched.
 --
 -- Proven on the current build by reframework/meal_apply_probe2.lua: the
 -- applied meal lists the same food skills in game as a real canteen meal.
@@ -496,6 +498,7 @@ end
 -- The hunger system: app.cHunterStamina. Resolve through the declared types,
 -- because inherited getters are missing from the instance's dynamic type.
 local STAMINA_TYPE = "app.cHunterStamina"
+local STAMINA_BASE_MAX = 100
 
 local function stamina_object()
     local ch, st, src = local_character()
@@ -518,6 +521,26 @@ local function stamina_values(sta)
     local timer = tonumber(field_value(sta, "_AutoMaxReduceTimer"))
     if cap == nil and max == nil and cur == nil then return nil end
     return cap, max, cur, timer
+end
+
+-- With a meal active, _MaxStamina should already be the full bar (150), but
+-- after a meal expires the game can briefly clamp it to the current cap. Keep
+-- the meal's own max as a second source so a fill does not stop at that stale
+-- value.
+local function active_meal_stamina_max()
+    local meal = meal_object()
+    if meal == nil then return nil end
+    if field_value(meal, "_IsEffectActive") ~= true then return nil end
+    local add = tonumber(field_value(meal, "_MaxStaminaAdd"))
+    if add ~= nil and add > 0 then return add end
+    return nil
+end
+
+local function stamina_target(max)
+    local target = math.max(STAMINA_BASE_MAX, max or 0)
+    local meal_max = active_meal_stamina_max()
+    if meal_max ~= nil and meal_max > target then target = meal_max end
+    return target
 end
 
 -- ---------------------------------------------------------------------------
@@ -1244,28 +1267,26 @@ local function fill_stamina_cap()
     if max ~= nil and max <= 0 then max = nil end
     local before = cap
 
-    -- Prefer the game's own request flags; a ration/steak uses the same path.
-    local healOk = write_field(sta, STAMINA_TYPE, "_RequestHealStaminaMax", true)
-    local timerOk = write_field(sta, STAMINA_TYPE, "_RequestResetAutoReduceTimer", true)
-    if not healOk and not timerOk then
-        if max ~= nil then
-            local ok = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", max)
-            if ok then
-                lastStatus = string.format("stamina cap: %s -> %s (direct)",
-                    fmt_num(before), fmt_num(max))
-            else
-                lastStatus = "stamina cap: no request field and direct write failed"
-            end
-        else
-            lastStatus = "stamina cap: request fields not found"
-        end
-        log.info("[MealBuffet] " .. lastStatus)
-        return
-    end
+    -- The full bar is the passive max, the active meal's max, or the base 100.
+    -- Writing the cap directly makes the button visible even while the menu is
+    -- open; the request flags make the game accept the new max.
+    local target = stamina_target(max)
 
-    stamina_verify = { stage = 1, count = 0, frames = 8, before = before, target = max }
-    lastStatus = string.format("stamina cap: requested (%s / %s)",
-        fmt_num(before), fmt_num(max))
+    write_field(sta, STAMINA_TYPE, "_RequestHealStaminaMax", true)
+    write_field(sta, STAMINA_TYPE, "_RequestResetAutoReduceTimer", true)
+    local wrote = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", target)
+
+    stamina_verify = {
+        stage = 1, count = 0, frames = 30, retries = 0,
+        before = before, target = target,
+    }
+    if wrote then
+        lastStatus = string.format("stamina cap: %s -> %s (requested)",
+            fmt_num(before), fmt_num(target))
+    else
+        lastStatus = string.format("stamina cap: requested (%s / %s)",
+            fmt_num(before), fmt_num(target))
+    end
     log.info("[MealBuffet] " .. lastStatus)
 end
 
@@ -1277,35 +1298,29 @@ local function verify_stamina()
 
     local sta = stamina_object()
     local cap, max = stamina_values(sta)
-    local target = v.target or max
+    local target = v.target or max or STAMINA_BASE_MAX
 
-    if v.stage == 1 then
-        if target == nil then
-            stamina_verify = nil
-            lastStatus = string.format("stamina cap: requested; cap now %s", fmt_num(cap))
-            return
-        end
-        if cap ~= nil and cap >= target - 0.5 then
-            stamina_verify = nil
-            lastStatus = string.format("stamina cap: %s / %s", fmt_num(cap), fmt_num(target))
-            return
-        end
-        if target ~= nil and sta ~= nil then
-            local ok = write_field(sta, STAMINA_TYPE, "_TempMaxStamina", target)
-            if ok then
-                stamina_verify = { stage = 2, count = 0, frames = 8, before = cap, target = target }
-                lastStatus = "stamina cap: request missed; wrote the cap directly"
-                return
-            end
-        end
+    if cap ~= nil and cap >= target - 0.5 then
         stamina_verify = nil
-        lastStatus = string.format("stamina cap: still %s / %s", fmt_num(cap), fmt_num(target))
+        lastStatus = string.format("stamina cap: %s / %s", fmt_num(cap), fmt_num(target))
+        return
+    end
+
+    -- The game can briefly clamp _MaxStamina to the old cap after a meal
+    -- expires. Re-assert for a few seconds instead of stopping at that value.
+    if sta ~= nil and (v.retries or 0) < 5 then
+        v.retries = (v.retries or 0) + 1
+        v.count = 0
+        write_field(sta, STAMINA_TYPE, "_RequestHealStaminaMax", true)
+        write_field(sta, STAMINA_TYPE, "_RequestResetAutoReduceTimer", true)
+        write_field(sta, STAMINA_TYPE, "_TempMaxStamina", target)
+        lastStatus = string.format("stamina cap: waiting for the game (%s / %s)",
+            fmt_num(cap), fmt_num(target))
         return
     end
 
     stamina_verify = nil
-    lastStatus = string.format("stamina cap: %s -> %s / %s",
-        fmt_num(v.before), fmt_num(cap), fmt_num(target))
+    lastStatus = string.format("stamina cap: still %s / %s", fmt_num(cap), fmt_num(target))
 end
 
 local ACTIONS = {
@@ -1665,7 +1680,7 @@ local function try_auto_stamina()
     if sta == nil then return end
     auto_sta_done = true
     local cap, max = stamina_values(sta)
-    if cap ~= nil and max ~= nil and max > 0 and cap >= max - 0.5 then
+    if cap ~= nil and max ~= nil and max > 0 and cap >= stamina_target(max) - 0.5 then
         return -- already full
     end
     pending_action = "fill_stamina"
@@ -2122,7 +2137,7 @@ local function draw_stamina_block()
         imgui.text("stamina cap (hunger): unavailable (" .. tostring(src) .. ")")
     end
 
-    if imgui.button("Fill stamina cap") then request_action("fill_stamina") end
+    if imgui.button("Fill stamina cap") then fill_stamina_cap() end
     imgui.same_line()
     local changed, value = imgui.checkbox(
         "Auto fill stamina cap on quest start", auto_stamina_cap)

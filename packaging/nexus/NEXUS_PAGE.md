@@ -92,7 +92,7 @@ the random-slot picks, across menu closes and game restarts.
 [*][b]Slot rules[/b] — a drug and its mega version share a slot, and a seed and its pill share a slot: applying one replaces the other.
 [*][b]Auto preset on quest start[/b] — applies the selected preset once when a quest begins, never during the hunt.
 [*][b]Auto Hot/Cool Drink on quest start[/b] — one drink per quest based on the locale: Oilwell Basin gets a Cool Drink, Iceshard Cliffs (and the Omega Planetes arena) get a Hot Drink.
-[*][b]Stamina cap (hunger)[/b] — the stamina gauge's maximum shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Fill stamina cap[/b] restores that maximum to 100% and resets the hunger countdown. The current stamina gauge is not refilled.
+[*][b]Stamina cap (hunger)[/b] — the stamina gauge's maximum shrinks as your hunter gets hungry; the meal bonus does not stop it. [b]Fill stamina cap[/b] restores that maximum to the full bar (100, or 150 with a meal) and resets the hunger countdown. The current stamina gauge is not refilled.
 [*][b]Auto fill stamina cap on quest start[/b] — one-shot per quest, never mid-quest.
 [/list]
 
@@ -163,7 +163,7 @@ Default Steam path:
 
 [b]0.5.0[/b]
 [list]
-[*]Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to 100% without touching the current gauge.
+[*]Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to the full bar (100, or 150 with a meal) without touching the current gauge.
 [*]Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
 [/list]
 
@@ -216,7 +216,7 @@ Source and issues: [url=https://github.com/Diegoeyza/meal-buffet]github.com/Dieg
 
 ```
 0.5.0
-- Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to 100% without touching the current gauge.
+- Stamina cap (hunger): Fill stamina cap restores the hunger-reduced max stamina to the full bar (100, or 150 with a meal) without touching the current gauge.
 - Auto fill stamina cap on quest start: one-shot per quest, never mid-quest.
 
 0.4.0

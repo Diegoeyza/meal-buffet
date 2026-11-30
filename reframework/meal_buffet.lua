@@ -1248,7 +1248,7 @@ local function apply_custom_last()
 end
 
 -- ---------------------------------------------------------------------------
--- stamina cap (hunger)
+-- stamina max (hunger)
 -- ---------------------------------------------------------------------------
 
 local function fill_stamina_cap()
